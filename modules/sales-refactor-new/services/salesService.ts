@@ -47,4 +47,21 @@ export const salesService = {
   cancelSale(id: number, options?: { restoreHeld?: boolean }): Promise<Sale> {
     return apiPost<Sale>(`${BASE_URL}/${id}/cancel`, {}, { params: { restore_held: options?.restoreHeld ? 1 : 0 } })
   },
+  generateSaleNumber(): Promise<{ sale_number: string }> {
+    return apiGet<{ sale_number: string }>(`${BASE_URL}/generate-number`)
+  },
+  reserveSaleNumber(
+    reservationKey: string,
+    saleNumber?: string
+  ): Promise<{
+    sale_number: string
+    reservation_key: string
+    status?: string
+    sale_id?: number | null
+  }> {
+    return apiPost(`${BASE_URL}/reserve-number`, {
+      reservation_key: reservationKey,
+      ...(saleNumber ? { sale_number: saleNumber } : {}),
+    })
+  },
 }
