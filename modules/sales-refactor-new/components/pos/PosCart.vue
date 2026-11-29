@@ -37,10 +37,8 @@ const searchInputRef = ref<HTMLInputElement | null>(null)
 const resultsRef = ref<HTMLElement | null>(null)
 const activeIndex = ref(-1)
 
-// Hitung total kuantitas untuk header
 const totalQty = computed(() => props.items.reduce((sum, item) => sum + item.quantity, 0))
 
-// 1. Pantau perubahan hasil pencarian
 watch(
   () => props.results,
   (newResults, oldResults) => {
@@ -57,7 +55,6 @@ watch(
   }
 )
 
-// 2. Auto-scroll ke baris yang sedang disorot
 watch(activeIndex, async () => {
   await nextTick()
   const rows = resultsRef.value?.querySelectorAll('tr')
@@ -66,17 +63,14 @@ watch(activeIndex, async () => {
   }
 })
 
-// 3. Logika pergerakan panah
 function move(step: 1 | -1): void {
   const total = props.results.length
   if (!total) return
-
   if (activeIndex.value < 0) {
     activeIndex.value = 0
   } else {
     activeIndex.value = (activeIndex.value + step + total) % total
   }
-
   nextTick(() => {
     searchInputRef.value?.focus()
   })
@@ -156,11 +150,11 @@ function isOutOfStock(product: ProductSearchResult): boolean {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2">
+  <div class="flex h-full min-h-0 flex-col gap-3">
     <!-- ============================================ -->
     <!-- HEADER: INPUT PENCARIAN & AKSI (Sticky)       -->
     <!-- ============================================ -->
-    <div class="shrink-0 flex flex-col gap-2 sticky top-0 z-20 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-md pt-1 pb-2">
+    <div class="pos-search-card shrink-0 sticky top-0 px-2 z-20 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-md pb-1">
       <div class="flex items-center gap-2">
         <!-- Input Pencarian -->
         <div class="relative flex-1 group">
@@ -169,12 +163,13 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary-500 transition-colors"
             :size="18"
           />
+          <!-- Hanya border tipis, tanpa shadow tebal, padding lebih kecil -->
           <input
             ref="searchInputRef"
             id="pos-search-input"
             :value="keyword"
             type="text"
-            class="pos-input w-full bg-white dark:bg-slate-800 pl-11 pr-24 py-2.5 text-sm shadow-sm border-slate-200 dark:border-slate-700 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900/30 rounded-xl transition-all"
+            class="pos-input w-full bg-white dark:bg-slate-800 pl-11 pr-20 py-2 text-sm border border-slate-300 dark:border-slate-700 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900/30 rounded-lg transition-all"
             autocomplete="off"
             placeholder="Scan barcode / SKU / cari nama item..."
             :disabled="disabled"
@@ -184,22 +179,21 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             @keydown.enter.prevent="handleEnter"
             @keydown.esc="handleEscape"
           />
-
           <!-- Area Kanan Input -->
-          <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+          <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             <span v-if="loadingSearch" class="pos-spinner pos-spinner-sm text-primary-600"></span>
             <button
               v-if="keyword"
               type="button"
-              class="flex size-6 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-600 transition-colors"
+              class="flex size-5 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-600 transition-colors"
               @click="clearSearch"
               title="Hapus pencarian"
             >
-              <PosIcon name="x" :size="12" />
+              <PosIcon name="x" :size="10" />
             </button>
             <span
               v-if="!keyword && !loadingSearch"
-              class="pointer-events-none rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-400"
+              class="pointer-events-none rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-400"
             >
               F1
             </span>
@@ -209,18 +203,19 @@ function isOutOfStock(product: ProductSearchResult): boolean {
         <!-- Tombol Hapus Keranjang -->
         <button
           type="button"
-          class="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 transition-all dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-rose-950/30"
+          class="relative flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 shadow-sm hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 transition-all dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-rose-950/30"
           :disabled="!items.length || disabled"
           @click="handleClearCart"
           title="Kosongkan Keranjang (F3)"
         >
-          <PosIcon name="trash-2" :size="18" />
-          <kbd
+          <PosIcon name="trash-2" :size="16" />
+          <!-- Badge menempel di dalam tombol, bukan keluar -->
+          <span
             v-if="items.length > 0"
-            class="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-rose-500 text-white border-2 border-white dark:border-slate-900 text-[8px] font-bold shadow-sm"
+            class="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-rose-500 text-white border border-white dark:border-slate-900 text-[7px] font-bold shadow-sm"
           >
             {{ items.length }}
-          </kbd>
+          </span>
         </button>
       </div>
     </div>
@@ -236,7 +231,6 @@ function isOutOfStock(product: ProductSearchResult): boolean {
         class="px-4 py-3 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm"
       >
         <div class="flex items-center gap-3">
-          <!-- Ikon & Judul -->
           <div
             class="flex size-9 items-center justify-center rounded-lg bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400"
           >
@@ -247,12 +241,10 @@ function isOutOfStock(product: ProductSearchResult): boolean {
               {{ keyword && results.length ? 'Hasil Pencarian' : 'Item Transaksi' }}
             </h6>
             <span class="text-[10px] text-slate-500 font-medium">
-              {{ keyword && results.length ? `${results.length} produk ditemukan` : `${items.length} SKU · ${totalQty} Pcs` }}
+              {{ keyword && results.length ? `${results.length} produk ditemukan` : `${items.length} Item · ${totalQty} Pcs` }}
             </span>
           </div>
         </div>
-
-        <!-- Aksi Kanan -->
         <div class="flex items-center gap-2">
           <button
             v-if="keyword && results.length"
@@ -264,13 +256,17 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             Tutup
             <kbd class="ml-1 text-[9px] bg-slate-100 dark:bg-slate-900 px-1 rounded">Esc</kbd>
           </button>
-          <span
+          <!-- Status Netral (Bukan "Siap" lagi) -->
+          <div
             v-else
-            class="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-1 rounded-full"
+            class="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 border border-slate-200 dark:bg-slate-800 dark:border-slate-700"
           >
-            <PosIcon name="check-circle" :size="12" />
-            Siap
-          </span>
+            <PosIcon name="package" :size="14" class="text-slate-400" />
+            <div class="flex flex-col leading-tight">
+              <span class="text-[9px] font-semibold uppercase tracking-wider text-slate-400">Subtotal</span>
+              <span class="text-sm font-bold tabular-nums text-primary-600">{{ formatCurrency(subtotal) }}</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -281,10 +277,10 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             <tr class="border-b border-slate-200 dark:border-slate-800">
               <th class="w-10 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">#</th>
               <th class="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Nama Obat / Item</th>
-              <th class="w-24 px-2 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-500">Harga</th>
-              <th class="w-28 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Qty</th>
-              <th class="w-24 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Disc</th>
-              <th class="w-28 px-3 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-500">Sub</th>
+              <th class="w-28 px-2 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-500">Barcode</th>
+              <th class="w-24 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Stok</th>
+              <!-- <th class="w-24 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Disc</th> -->
+              <th class="w-24 px-3 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-500">Harga</th>
               <th class="w-16 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Aksi</th>
             </tr>
           </thead>
@@ -304,29 +300,26 @@ function isOutOfStock(product: ProductSearchResult): boolean {
               @mouseenter="activeIndex = index"
             >
               <td class="px-3 py-2 text-center text-slate-400">{{ index + 1 }}</td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-1.5">
+                <!-- py-1.5 bukan py-2 -->
                 <div class="flex flex-col">
-                  <span class="font-semibold text-sm text-slate-800 dark:text-slate-100 leading-tight">{{ product.name }}</span>
-                  <span class="text-[10px] text-slate-400 font-mono">
+                  <span class="font-semibold text-[12px] text-slate-800 dark:text-slate-100 leading-tight">{{ product.name }}</span>
+                  <span class="text-[9px] text-slate-400 font-mono leading-tight">
                     {{ product.sku || '-' }}
-                    <template v-if="product.barcode">· {{ product.barcode }}</template>
-                    <template v-if="product.stock_available !== undefined">
+                    <!-- <template v-if="product.barcode">· {{ product.barcode }}</template> -->
+                    <!-- <template v-if="product.stock_available !== undefined">
                       · Stok:
                       <span :class="isOutOfStock(product) ? 'font-bold text-rose-600' : ''">
                         {{ formatNumber(Number(product.stock_available)) }}
                       </span>
-                    </template>
+                    </template> -->
                   </span>
                 </div>
               </td>
-              <td class="px-2 py-2 text-right text-xs font-semibold tabular-nums">
-                {{ formatCurrency(product.selling_price) }}
-              </td>
-              <td class="px-2 py-2 text-center text-xs">1</td>
-              <td class="px-2 py-2 text-center text-xs">—</td>
-              <td class="px-3 py-2 text-right text-xs font-semibold tabular-nums">
-                {{ formatCurrency(product.selling_price) }}
-              </td>
+              <td class="px-2 py-2 text-right text-xs font-semibold tabular-nums">{{ product.barcode }}</td>
+              <td class="px-2 py-2 text-center text-xs">{{ formatNumber(Number(product.stock_available)) }}</td>
+              <!-- <td class="px-2 py-2 text-center text-xs">—</td> -->
+              <td class="px-3 py-2 text-right text-xs font-semibold tabular-nums">{{ formatCurrency(product.selling_price) }}</td>
               <td class="px-2 py-2 text-center">
                 <button
                   type="button"
@@ -344,28 +337,43 @@ function isOutOfStock(product: ProductSearchResult): boolean {
         </table>
       </div>
 
-      <!-- KONTEN 2: KERANJANG KOSONG (Edukatif) -->
-      <div v-else-if="!items.length" class="flex-1 flex flex-col items-center justify-center p-8">
+      <!-- KONTEN 2: KERANJANG KOSONG (Edukatif & Elegan) -->
+      <div v-else-if="!items.length" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <!-- Ilustrasi Ikon dengan Efek Cincin -->
         <div
-          class="flex size-24 items-center justify-center rounded-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 mb-5 shadow-inner"
+          class="relative mb-6 flex size-28 items-center justify-center rounded-full bg-linear-to-br from-slate-50 to-slate-100 shadow-inner dark:from-slate-800 dark:to-slate-900"
         >
-          <PosIcon name="shopping-cart" :size="40" class="text-slate-300 dark:text-slate-600" />
+          <!-- Efek Cincin Berputar -->
+          <div
+            class="absolute inset-0 rounded-full border-2 border-dashed border-slate-200 dark:border-slate-700 opacity-50 animate-[spin_10s_linear_infinite]"
+          ></div>
+          <PosIcon name="shopping-cart" :size="48" class="text-slate-300 dark:text-slate-600" />
         </div>
-        <strong class="text-lg font-bold text-slate-700 dark:text-slate-200 mb-1">Keranjang masih kosong</strong>
-        <span class="text-sm text-slate-400 max-w-[280px] text-center leading-relaxed mb-4">
+
+        <!-- Teks Utama -->
+        <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100 mb-2">Keranjang masih kosong</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400 max-w-[280px] leading-relaxed mb-6">
           Scan barcode produk atau cari nama item di atas untuk memulai transaksi.
-        </span>
-        <div class="flex items-center gap-2 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-          <span class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md">
-            <PosIcon name="scan-line" :size="12" />
+        </p>
+
+        <!-- Panduan Interaktif (Badges) -->
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <span
+            class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
+          >
+            <PosIcon name="scan-line" :size="14" class="text-primary-500" />
             Scan
           </span>
-          <span class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md">
-            <PosIcon name="keyboard" :size="12" />
+          <span
+            class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
+          >
+            <PosIcon name="keyboard" :size="14" class="text-primary-500" />
             Ketik
           </span>
-          <span class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md">
-            <PosIcon name="mouse-pointer-click" :size="12" />
+          <span
+            class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
+          >
+            <PosIcon name="mouse-pointer-click" :size="14" class="text-primary-500" />
             Klik
           </span>
         </div>
@@ -377,7 +385,7 @@ function isOutOfStock(product: ProductSearchResult): boolean {
           <table class="w-full border-collapse text-left">
             <thead class="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
               <tr class="border-b border-slate-200 dark:border-slate-800">
-                <th class="w-10 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">#</th>
+                <th class="w-10 px-3 py-1.5 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">#</th>
                 <th class="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Nama Obat / Item</th>
                 <th class="w-24 px-2 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-slate-500">Harga</th>
                 <th class="w-16 px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Qty</th>
@@ -407,9 +415,9 @@ function isOutOfStock(product: ProductSearchResult): boolean {
           </table>
         </div>
 
-        <!-- FOOTER KERANJANG INFORMATIF -->
-        <div
-          class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 px-4 py-3 flex items-center justify-between"
+        <!-- FOOTER KERANJANG -->
+        <!-- <div
+          class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
         >
           <div class="flex items-center gap-4">
             <div class="flex flex-col">
@@ -426,18 +434,16 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             <PosIcon name="info" :size="12" />
             Harga sudah termasuk diskon item
           </span>
-        </div>
+        </div> -->
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Animasi halus saat panel muncul */
 .pos-panel {
   animation: slideDown 0.2s ease-out;
 }
-
 @keyframes slideDown {
   from {
     opacity: 0;
@@ -448,8 +454,6 @@ function isOutOfStock(product: ProductSearchResult): boolean {
     transform: translateY(0);
   }
 }
-
-/* Efek hover pada baris tabel */
 tbody tr:not(.no-hover) {
   transition:
     transform 0.1s ease,
@@ -457,13 +461,11 @@ tbody tr:not(.no-hover) {
 }
 tbody tr:not(.no-hover):hover {
   transform: scale(1.002);
-  background-color: rgb(248 250 252); /* slate-50 */
+  background-color: rgb(248 250 252);
 }
 .dark tbody tr:not(.no-hover):hover {
-  background-color: rgb(30 41 59); /* slate-800 */
+  background-color: rgb(30 41 59);
 }
-
-/* Animasi pulse untuk empty state */
 @keyframes softPulse {
   0%,
   100% {
@@ -476,8 +478,6 @@ tbody tr:not(.no-hover):hover {
 .pos-empty strong {
   animation: softPulse 2s infinite ease-in-out;
 }
-
-/* Kustomisasi scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -486,10 +486,10 @@ tbody tr:not(.no-hover):hover {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1; /* slate-300 */
+  background: #cbd5e1;
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8; /* slate-400 */
+  background: #94a3b8;
 }
 </style>
