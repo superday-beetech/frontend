@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 
-/**
- * Sel tabel dengan mode "tampil" (tombol) dan mode "edit" (slot editor).
- * Parent memegang state `editing`; komponen ini mengurus fokus, focusout, Enter, dan Esc.
- */
 const props = withDefaults(
   defineProps<{
     editing: boolean
@@ -22,8 +18,6 @@ const emit = defineEmits<{
 const displayBtn = ref<HTMLButtonElement | null>(null)
 const editorRoot = ref<HTMLElement | null>(null)
 
-// True selama tombol mouse sedang ditekan di dalam editor.
-// Mencegah edit tertutup saat klik tombol (+/-) yang tidak mendapat fokus di Safari.
 let pointerInside = false
 
 function focusEditorInput() {
@@ -45,7 +39,6 @@ function onPointerDown() {
   window.addEventListener(
     'mouseup',
     () => {
-      // Tunda sampai event click selesai diproses
       setTimeout(() => {
         pointerInside = false
         const active = document.activeElement
@@ -62,7 +55,6 @@ function onFocusOut(event: FocusEvent) {
   if (pointerInside) return
   const wrapper = event.currentTarget as HTMLElement
   const next = event.relatedTarget as Node | null
-  // Fokus masih di dalam sel (mis. pindah dari input ke tombol dropdown)
   if (next && wrapper.contains(next)) return
   emit('stop')
 }
@@ -70,17 +62,17 @@ function onFocusOut(event: FocusEvent) {
 async function onKeyStop() {
   emit('stop')
   await nextTick()
-  // Kembalikan fokus ke tombol agar navigasi keyboard tetap berlanjut
   displayBtn.value?.focus()
 }
 </script>
 
 <template>
+  <!-- MODE DISPLAY: Tombol transparan yang menyatu dengan tabel -->
   <button
     v-if="!editing"
     ref="displayBtn"
     type="button"
-    class="-mx-1 flex w-[calc(100%+0.5rem)] cursor-text items-center gap-1 rounded px-1 py-1 text-left hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:cursor-default dark:hover:bg-slate-800"
+    class="group/display flex w-full cursor-text items-center gap-1 rounded px-1 py-0.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:cursor-default"
     :class="align === 'center' ? 'justify-center' : 'justify-end'"
     :disabled="disabled"
     @click="onStart"
@@ -88,15 +80,48 @@ async function onKeyStop() {
     <slot name="display" />
   </button>
 
+  <!-- MODE EDIT: Membungkus slot editor dengan border tipis agar terlihat menyatu -->
   <div
     v-else
     ref="editorRoot"
-    class="w-full"
+    class="relative flex w-full items-center"
+    :class="align === 'center' ? 'justify-center' : 'justify-end'"
     @mousedown="onPointerDown"
     @focusout="onFocusOut"
     @keydown.enter="onKeyStop"
     @keydown.esc="onKeyStop"
   >
-    <slot name="editor" />
+    <!-- Garis bawah tipis sebagai indikator "sedang edit" (bukan kotak penuh) -->
+    <div class="w-full border-b-2 border-primary-500 pb-0.5">
+      <slot name="editor" />
+    </div>
   </div>
 </template>
+
+<style scoped>
+/* Pastikan wrapper editor memenuhi lebar sel */
+div[ref='editorRoot'] {
+  width: 100%;
+}
+
+/* Override input agar menyatu dengan tabel */
+:deep(input) {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: inherit !important;
+  text-align: inherit !important;
+  width: 100% !important;
+  min-width: 0 !important; /* Penting: agar input bisa menyusut di flexbox */
+}
+
+:deep(input:focus) {
+  outline: none !important;
+}
+
+/* Untuk spinner (tombol +/-), pastikan tidak menutupi input */
+:deep(.spinner-container) {
+  flex-shrink: 0;
+}
+</style>
