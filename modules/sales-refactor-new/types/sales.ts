@@ -10,6 +10,7 @@ export type NumericValue = number | string
 
 export interface SaleItemInput {
   product_id: number
+  unit_id: number
   quantity: number
   unit_price: number
   discount_amount?: number
@@ -25,12 +26,21 @@ export interface PosAdditionalCharge {
 }
 
 export interface CreateSalePayload {
+  sale_number: string
+  reservation_key: string
   customer_id?: number | null
   sale_date?: string
   discount_amount?: number
   tax_amount?: number
   notes?: string | null
   items: SaleItemInput[]
+
+  additional_charges?: Array<{
+    type: AdditionalChargeType
+    label: string
+    description?: string | null
+    amount: number
+  }>
 }
 
 export interface PostSalePayload {
@@ -56,6 +66,7 @@ export interface SaleItem {
   id: number
   sale_id: number
   product_id: number
+  unit_id: number
   batch_id: number | null
   product_name?: string
   sku?: string
@@ -116,6 +127,7 @@ export interface SalesListResponse {
 
 export interface PosCartItem {
   product_id: number
+  unit_id: number
   sku: string
   barcode: string | null
   product_name: string
@@ -123,14 +135,9 @@ export interface PosCartItem {
   quantity: number
   unit_price: number
   unit_conversion?: Record<string, number> | string | null
-
-  // Nominal diskon hasil perhitungan.
   discount_amount: number
-
-  // Input diskon item.
   discount_mode?: DiscountMode
   discount_value?: number
-
   notes?: string | null
   available_stock?: NumericValue
   batch_id?: number | null
@@ -168,6 +175,7 @@ export interface ProductSearchResult {
 export type PosProductSearchResult = Pick<
   ProductSearchResult,
   | 'id'
+  | 'unit_id'
   | 'sku'
   | 'barcode'
   | 'name'
