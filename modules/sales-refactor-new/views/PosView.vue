@@ -522,6 +522,7 @@ usePosLifecycle({
   handleKeyboard,
   handleDenominationShortcut,
   loadHeldTransactions,
+  loadSaleNumber,
   showError,
   focusBarcode,
   rememberOrganization,
@@ -599,8 +600,8 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
       :status="saleStatus"
       :processing="processing"
       :loading-held="loadingHeldTransactions"
-      :can-hold="!isPosted"
-      :can-new="isPosted"
+      :can-hold="cart.length > 0 && !isPosted"
+      :can-new="!processing && !isDraft"
       :sound-enabled="soundEnabled"
       :clock-time="clockTime"
       :greeting="greeting"
