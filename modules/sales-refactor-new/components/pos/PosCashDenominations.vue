@@ -46,7 +46,7 @@ const emit = defineEmits<{ set: [amount: number]; exact: []; reset: [] }>()
         type="button"
         class="group flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-700 shadow-sm transition-all hover:border-emerald-400 hover:bg-emerald-100 active:scale-95 disabled:pointer-events-none disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:border-emerald-700 dark:hover:bg-emerald-900/60"
         :disabled="disabled"
-        title="Uang pas (Alt+8 / F9)"
+        title="Uang pas (Alt+8)"
         @click="emit('exact')"
       >
         <PosIcon
