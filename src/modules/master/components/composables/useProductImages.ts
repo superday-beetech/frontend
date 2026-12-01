@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+
 import productService from '../../services/productService'
 import { BACKEND_URL, IMAGE_ALLOWED_TYPES, IMAGE_MAX_SIZE } from '../constants/product'
 
@@ -16,17 +17,55 @@ interface UseProductImagesOptions {
   onWarning?: (message: string) => void
 }
 
-/**
- * Mengelola koleksi foto produk: upload, hapus, set primary, reset.
- * Tidak bergantung pada UI — semua feedback lewat callback.
- */
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message
+  return fallback
+}
+
+function getFilename(url: string): string | null {
+  try {
+    const pathname = new URL(url, window.location.origin).pathname
+    const filename = pathname.split('/').filter(Boolean).pop()
+
+    return filename ? decodeURIComponent(filename) : null
+  } catch {
+    return null
+  }
+}
+
 export function useProductImages(options: UseProductImagesOptions = {}) {
   const images = ref<ImageRow[]>([])
-  const uploading = ref(false)
+  const activeUploads = ref(0)
+
+  const uploading = computed(() => activeUploads.value > 0)
+
+  function revokePreview(row: ImageRow): void {
+    if (!row.tempUrl) return
+
+    URL.revokeObjectURL(row.tempUrl)
+    row.tempUrl = undefined
+  }
+
+  async function deleteTemporaryUpload(url: string): Promise<void> {
+    if (!url.includes('/uploads/products/temp/')) return
+
+    const filename = getFilename(url)
+    if (!filename) return
+
+    try {
+      const response = await productService.deleteImage(filename)
+
+      if (response.data?.error) {
+        throw new Error(typeof response.data.message === 'string' ? response.data.message : 'Gagal menghapus file sementara.')
+      }
+    } catch (error) {
+      options.onWarning?.(getErrorMessage(error, 'File sementara gagal dibersihkan.'))
+    }
+  }
 
   async function add(file: File): Promise<void> {
-    if (file.size > IMAGE_MAX_SIZE) {
-      options.onWarning?.('Ukuran gambar maksimal 2MB.')
+    if (!(file instanceof File)) {
+      options.onWarning?.('File gambar tidak valid.')
       return
     }
 
@@ -35,44 +74,64 @@ export function useProductImages(options: UseProductImagesOptions = {}) {
       return
     }
 
+    if (file.size <= 0 || file.size > IMAGE_MAX_SIZE) {
+      options.onWarning?.('Ukuran gambar maksimal 2MB.')
+      return
+    }
+
     const tempUrl = URL.createObjectURL(file)
-    const index = images.value.length
 
-    images.value.push({
+    const row: ImageRow = {
       url: tempUrl,
-      isPrimary: index === 0,
-      uploading: true,
       tempUrl,
-    })
+      isPrimary: images.value.length === 0,
+      uploading: true,
+    }
 
-    uploading.value = true
+    images.value.push(row)
+    activeUploads.value++
 
     try {
-      const res = await productService.uploadImage(file)
+      const response = await productService.uploadImage(file)
+      const result = response.data
 
-      if (res.data?.error || !res.data?.data) {
-        throw new Error(typeof res.data?.message === 'string' ? res.data.message : 'Gagal mengunggah gambar.')
+      if (result.error || !result.data?.url) {
+        throw new Error(typeof result.message === 'string' ? result.message : 'Gagal mengunggah gambar.')
       }
 
-      const row = images.value[index]
-      if (!row) return
+      const currentIndex = images.value.indexOf(row)
 
-      row.url = BACKEND_URL + res.data.data.url
+      // Baris mungkin telah dihapus atau form di-reset saat upload berjalan.
+      if (currentIndex === -1) {
+        const uploadedUrl = result.data.url.startsWith('http') ? result.data.url : `${BACKEND_URL}${result.data.url}`
+
+        await deleteTemporaryUpload(uploadedUrl)
+        revokePreview(row)
+        return
+      }
+
+      row.url = result.data.url.startsWith('http') ? result.data.url : `${BACKEND_URL}${result.data.url}`
+
       row.uploading = false
-
-      if (row.tempUrl) {
-        URL.revokeObjectURL(row.tempUrl)
-        row.tempUrl = undefined
-      }
+      revokePreview(row)
 
       options.onSuccess?.('Gambar berhasil diunggah.')
     } catch (error) {
-      const row = images.value[index]
-      if (row?.tempUrl) URL.revokeObjectURL(row.tempUrl)
-      images.value.splice(index, 1)
-      options.onError?.(error instanceof Error ? error.message : 'Gagal mengunggah gambar.')
+      const currentIndex = images.value.indexOf(row)
+
+      if (currentIndex !== -1) {
+        images.value.splice(currentIndex, 1)
+      }
+
+      revokePreview(row)
+
+      if (images.value.length > 0 && !images.value.some((item) => item.isPrimary)) {
+        images.value[0].isPrimary = true
+      }
+
+      options.onError?.(getErrorMessage(error, 'Gagal mengunggah gambar.'))
     } finally {
-      uploading.value = false
+      activeUploads.value = Math.max(0, activeUploads.value - 1)
     }
   }
 
@@ -80,39 +139,47 @@ export function useProductImages(options: UseProductImagesOptions = {}) {
     const row = images.value[index]
     if (!row) return
 
-    if (row.tempUrl) URL.revokeObjectURL(row.tempUrl)
-
-    if (row.url.includes('/uploads/products/temp/')) {
-      const filename = row.url.split('/').pop()
-      if (filename) {
-        try {
-          const res = await productService.deleteImage(filename)
-          if (res.data?.error) {
-            throw new Error(res.data.message || 'Gagal menghapus file.')
-          }
-          options.onSuccess?.('Gambar dihapus dari server.')
-        } catch {
-          // diamkan — file mungkin sudah tidak ada
-        }
-      }
-    }
-
+    // Hapus dari UI berdasarkan identitas row, bukan indeks lama.
     images.value.splice(index, 1)
 
-    if (images.value.length && !images.value.some((i) => i.isPrimary)) {
+    revokePreview(row)
+
+    if (row.url !== row.tempUrl) {
+      await deleteTemporaryUpload(row.url)
+    }
+
+    if (images.value.length > 0 && !images.value.some((item) => item.isPrimary)) {
       images.value[0].isPrimary = true
     }
   }
 
   function setPrimary(index: number): void {
-    images.value.forEach((img, i) => {
-      img.isPrimary = i === index
+    if (!images.value[index]) return
+
+    images.value.forEach((image, currentIndex) => {
+      image.isPrimary = currentIndex === index
     })
   }
 
   function reset(rows: ImageRow[] = []): void {
-    images.value = rows
+    // Lepaskan semua object URL yang dibuat browser.
+    for (const row of images.value) {
+      revokePreview(row)
+    }
+
+    images.value = rows.map((row) => ({
+      ...row,
+      uploading: false,
+      tempUrl: undefined,
+    }))
   }
 
-  return { images, uploading, add, remove, setPrimary, reset }
+  return {
+    images,
+    uploading,
+    add,
+    remove,
+    setPrimary,
+    reset,
+  }
 }
