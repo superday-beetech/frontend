@@ -57,7 +57,7 @@ function setDenomination(value: number): void {
 }
 </script>
 <template>
-  <div class="space-y-4">
+  <div class="space-y-2">
     <!-- ============================================ -->
     <!-- SEGMENTED CONTROL: Mode Pembayaran            -->
     <!-- ============================================ -->
@@ -122,7 +122,6 @@ function setDenomination(value: number): void {
       />
 
       <!-- AMOUNT -->
-      <!-- AMOUNT -->
       <div>
         <!-- Label & Shortcut -->
         <div class="mb-1.5 flex items-center justify-between">
@@ -142,12 +141,11 @@ function setDenomination(value: number): void {
         >
           <!-- Prefix Rp -->
           <span
-            class="flex h-10 shrink-0 items-center border-r border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+            class="flex h-10 shrink-0 items-center border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
           >
             Rp
           </span>
 
-          <!-- Input Angka -->
           <!-- Input Uang Diterima -->
           <div class="flex-1 h-10 flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
             <PosCurrencyInput

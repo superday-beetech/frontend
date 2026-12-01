@@ -1,5 +1,4 @@
 import { computed, ref, watch } from 'vue'
-
 import { usePosCart } from './usePosCart'
 import { usePosAdjustments } from './usePosAdjustments'
 import { usePosCalculation } from './usePosCalculation'
@@ -288,6 +287,7 @@ export function usePos(options: UsePosOptions) {
     calculatedTaxAmount: taxAmount,
 
     additionalChargesTotal,
+    additionalCharges,
 
     payment: {
       isValid: isPaymentValid,
@@ -324,6 +324,10 @@ export function usePos(options: UsePosOptions) {
     loadHeldTransactions,
     holdCurrentSale,
     resumeHeldTransaction,
+
+    saleNumber,
+    loadingSaleNumber,
+    loadSaleNumber,
   } = sale
 
   // =========================================================
@@ -569,5 +573,8 @@ export function usePos(options: UsePosOptions) {
     loadHeldTransactions,
     holdCurrentSale,
     resumeHeldTransaction,
+    saleNumber,
+    loadingSaleNumber,
+    loadSaleNumber,
   }
 }

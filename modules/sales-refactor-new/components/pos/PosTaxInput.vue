@@ -1,70 +1,77 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
-import { formatCurrency, formatNumber } from "../../utils/format"
-import type { TaxMode } from "../../types/sales"
-import { calculateTax } from "../../utils/posMath"
+import { computed } from 'vue'
+import { formatCurrency } from '../../utils/format'
+import type { TaxMode } from '../../types/sales'
+import { calculateTax } from '../../utils/posMath'
+import PosIcon from './PosIcon.vue'
+import PosModeSelect from './PosModeSelect.vue'
+import PosCurrencyInput from './PosCurrencyInput.vue'
 
-const props = withDefaults(defineProps<{
-  mode: TaxMode
-  value: number
-  baseAmount: number
-  disabled?: boolean
-  showPreview?: boolean
-}>(), { showPreview: true })
+const props = withDefaults(
+  defineProps<{
+    mode: TaxMode
+    value: number
+    baseAmount: number
+    disabled?: boolean
+    showPreview?: boolean
+  }>(),
+  { showPreview: true }
+)
+
 const emit = defineEmits<{
-  "update:mode": [value: TaxMode]
-  "update:value": [value: number]
+  'update:mode': [value: TaxMode]
+  'update:value': [value: number]
 }>()
-function toPercentText(value: number): string { return value > 0 ? String(value).replace(".", ",") : "" }
-function parsePercent(text: string): number {
-  const number = parseFloat(text.replace(",", "."))
-  return Number.isFinite(number) ? number : 0
-}
-const percentText = ref(toPercentText(props.value))
-watch(() => props.value, (value) => {
-  if (parsePercent(percentText.value) !== value) percentText.value = toPercentText(value)
-})
-watch(() => props.mode, () => { percentText.value = toPercentText(props.value) })
-const amountText = computed(() => props.value > 0 ? formatNumber(props.value) : "")
-const shownValue = computed(() => props.mode === "percent" ? percentText.value : amountText.value)
+
 const previewAmount = computed(() => calculateTax(props.baseAmount, props.mode, props.value))
 
-function handleModeChange(event: Event): void {
-  const newMode = (event.target as HTMLSelectElement).value as TaxMode
-  emit("update:mode", newMode)
-  if (newMode === "percent" && props.value > 100) emit("update:value", 100)
-}
-function updateValue(event: Event): void {
-  const input = event.target as HTMLInputElement
-  if (props.mode === "percent") {
-    let text = input.value.replace(/[^0-9.,]/g, "").replace(/\./g, ",")
-    let [whole = "", ...rest] = text.split(",")
-    whole = whole.replace(/^0+(?=\d)/, "")
-    if (whole === "" && rest.length) whole = "0"
-    text = rest.length ? `${whole},${rest.join("").slice(0, 2)}` : whole
-    let numeric = parsePercent(text)
-    if (numeric > 100) { numeric = 100; text = "100" }
-    percentText.value = text
-    input.value = text
-    emit("update:value", numeric)
-    return
-  }
-  const digits = input.value.replace(/[^0-9]/g, "")
-  const numeric = digits ? parseInt(digits, 10) : 0
-  emit("update:value", numeric)
-  input.value = numeric === 0 ? "" : formatNumber(numeric)
+function handleCurrencyValue(value: number): void {
+  if (!Number.isFinite(value) || value < 0) return
+
+  const normalized = props.mode === 'percent' ? Math.min(value, 100) : value
+
+  emit('update:value', normalized)
 }
 </script>
 
 <template>
-  <div class="pos-tax-input">
-    <div class="pos-input-group">
-      <select class="pos-select max-w-36" :value="mode" :disabled="disabled" aria-label="Mode perhitungan pajak" @change="handleModeChange">
-        <option value="percent">Persen (%)</option>
-        <option value="amount">Nominal (Rp)</option>
-      </select>
-      <input type="text" class="pos-input" :inputmode="mode === 'percent' ? 'decimal' : 'numeric'" aria-label="Nilai pajak" :value="shownValue" :disabled="disabled" :placeholder="mode === 'percent' ? '0 - 100' : '0'" @input="updateValue" />
+  <div class="flex flex-col gap-1.5">
+    <div class="flex items-center justify-between">
+      <label class="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5" for="pos-tax-input">
+        <PosIcon name="percent" :size="12" class="text-amber-500" />
+        Pajak
+      </label>
+      <small
+        v-if="showPreview"
+        class="text-[10px] inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium bg-amber-50 text-amber-700 border-amber-200"
+      >
+        <!-- Pajak: -->
+        <strong class="text-amber-600">{{ formatCurrency(previewAmount) }}</strong>
+      </small>
     </div>
-    <div v-if="showPreview" class="pos-tax-preview"><span>Nilai pajak</span><strong>{{ formatCurrency(previewAmount) }}</strong></div>
+
+    <div
+      class="flex items-stretch overflow-visible rounded-lg border border-slate-200 bg-white shadow-sm focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-amber-900/30 transition-all"
+    >
+      <PosModeSelect
+        :model-value="mode"
+        :options="[
+          { value: 'percent', label: '%' },
+          { value: 'amount', label: 'Rp' },
+        ]"
+        :disabled="disabled"
+        @update:model-value="emit('update:mode', $event as TaxMode)"
+      />
+
+      <PosCurrencyInput
+        id="pos-tax-input"
+        :model-value="value"
+        :disabled="disabled"
+        :decimal="true"
+        :max="mode === 'percent' ? 100 : undefined"
+        class="h-8 text-[12px] border-0 focus:ring-0 flex-1"
+        @update:model-value="handleCurrencyValue"
+      />
+    </div>
   </div>
 </template>

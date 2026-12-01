@@ -82,7 +82,7 @@ export function usePosCart(options: PosCartOptions = {}) {
       throw new Error('Produk tidak aktif.')
     }
 
-    const existing = cart.value.find((item) => item.product_id === product.id)
+    const existing = cart.value.find((item) => item.product_id === product.id && item.unit_id === product.unit_id)
 
     if (existing) {
       const nextQuantity = existing.quantity + 1
@@ -94,6 +94,7 @@ export function usePosCart(options: PosCartOptions = {}) {
     } else {
       const item: PosCartItem = {
         product_id: product.id,
+        unit_id: product.unit_id,
         sku: product.sku,
         barcode: product.barcode ?? null,
         product_name: product.name,

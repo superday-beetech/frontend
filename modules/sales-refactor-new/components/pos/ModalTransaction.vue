@@ -49,7 +49,7 @@ const emit = defineEmits<{
   select: [action: string]
 }>()
 
-// ✅ LOCAL STATE (Agar Modal bisa reaktif mandiri)
+// Local state sinkron
 const localMode = ref<SettlementMode>(props.settlementMode)
 const localMethod = ref<PaymentMethod | null>(props.paymentMethod)
 const localAmount = ref(props.paymentAmount)
@@ -60,7 +60,7 @@ const localBuyerName = ref(props.buyerName)
 const localBuyerPhone = ref(props.buyerPhone)
 const localCollateral = ref(props.collateralNote)
 
-// Sync jika data dari parent berubah (misal ada loading)
+// Sinkronisasi dari parent (jika parent berubah saat modal terbuka)
 watch(
   () => props.settlementMode,
   (v) => (localMode.value = v)
@@ -98,7 +98,7 @@ watch(
   (v) => (localCollateral.value = v)
 )
 
-// Fungsi handler untuk form payment
+// Handler yang memanggil callback parent
 function handleModeUpdate(val: SettlementMode) {
   localMode.value = val
   props.onUpdateSettlementMode(val)
@@ -139,9 +139,22 @@ function handleCollateral(val: string) {
 
 <template>
   <div class="flex flex-col gap-5">
-    <!-- BODY: 2 Kolom -->
+    <!-- BODY: 2 Kolom (Kiri Rincian, Kanan Form) -->
     <div class="flex flex-col md:flex-row gap-5">
-      <!-- KANAN: Form -->
+      <!-- KIRI: Rincian Total -->
+      <div class="w-full md:w-5/12 flex flex-col gap-4">
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <PosTotalPanel
+            :total="payableTotal"
+            :paid="appliedAmount"
+            :change="changeAmount"
+            :remaining="remainingAmount"
+            :settlement-label="settlementLabel"
+          />
+        </div>
+      </div>
+
+      <!-- KANAN: Form Pembayaran -->
       <div class="w-full md:w-7/12 flex flex-col gap-4">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
           <PosPayment
@@ -179,21 +192,9 @@ function handleCollateral(val: string) {
           />
         </div>
       </div>
-      <!-- KIRI: Rincian -->
-      <div class="w-full md:w-5/12 flex flex-col gap-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-          <PosTotalPanel
-            :total="payableTotal"
-            :paid="appliedAmount"
-            :change="changeAmount"
-            :remaining="remainingAmount"
-            :settlement-label="settlementLabel"
-          />
-        </div>
-      </div>
     </div>
 
-    <!-- FOOTER -->
+    <!-- FOOTER AKSI -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
       <button
         type="button"

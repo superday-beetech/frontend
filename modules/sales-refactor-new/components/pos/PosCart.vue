@@ -15,6 +15,7 @@ const props = defineProps<{
   keyword: string
   results: ProductSearchResult[]
   loadingSearch?: boolean
+  saleNumber?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -237,11 +238,17 @@ function isOutOfStock(product: ProductSearchResult): boolean {
             <PosIcon :name="keyword && results.length ? 'search' : 'shopping-cart'" :size="18" />
           </div>
           <div>
-            <h6 class="text-sm font-bold text-slate-800 dark:text-slate-100 m-0">
+            <!-- <h6 class="text-sm font-bold text-slate-800 dark:text-slate-100 m-0"> -->
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-slate-800 dark:text-slate-100 m-0">
+                {{ saleNumber || 'Transaksi baru' }}
+              </span>
+            </div>
+            <!-- </h6> -->
+
+            <span class="text-[11px] text-slate-500 font-medium">
               {{ keyword && results.length ? 'Hasil Pencarian' : 'Item Transaksi' }}
-            </h6>
-            <span class="text-[10px] text-slate-500 font-medium">
-              {{ keyword && results.length ? `${results.length} produk ditemukan` : `${items.length} Item · ${totalQty} Pcs` }}
+              - {{ keyword && results.length ? `${results.length} produk ditemukan` : `${items.length} Item · ${totalQty} Pcs` }}
             </span>
           </div>
         </div>

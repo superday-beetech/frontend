@@ -1,5 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 function getErrorMessage(error: unknown): string {
   const err = error as {
     response?: {
@@ -54,11 +56,14 @@ export function usePosFeedback() {
     errorMessage.value = ''
   }
 
-  function showError(error: unknown): void {
+  function showError(error: unknown, duration = 0): void {
     clearTimeout(messageTimer)
     messageTimer = undefined
 
-    errorMessage.value = getErrorMessage(error)
+    const text = getErrorMessage(error)
+
+    toast.error(text, undefined, duration)
+    errorMessage.value = text
     message.value = ''
   }
 
@@ -67,7 +72,7 @@ export function usePosFeedback() {
 
     message.value = text
     errorMessage.value = ''
-
+    toast.success(text)
     messageTimer = setTimeout(() => {
       message.value = ''
       messageTimer = undefined
