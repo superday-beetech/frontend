@@ -59,7 +59,7 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
       options.playTransactionSound()
       options.showSuccess('Penjualan berhasil diposting.')
 
-      await options.loadHeldTransactions()
+      await options.loadHeldTransactions().catch(() => undefined)
       options.focusBarcode()
 
       return true
@@ -116,7 +116,7 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
 
     try {
       await options.holdCurrentSale()
-      await options.loadHeldTransactions()
+      await options.loadHeldTransactions().catch(() => undefined)
 
       options.showSuccess('Transaksi berhasil ditahan.')
       options.focusBarcode()
