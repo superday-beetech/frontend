@@ -262,9 +262,9 @@ export function usePosSale(options: PosSaleOptions) {
       });
 
       heldTransactions.value = result.data;
-    } catch (error) {
-      // Silent — atau log
-      heldTransactions.value = []; // reset
+    } catch {
+      // Gagal memuat daftar transaksi tertahan; state dikosongkan.
+      heldTransactions.value = []
     } finally {
       loadingHeldTransactions.value = false;
     }
