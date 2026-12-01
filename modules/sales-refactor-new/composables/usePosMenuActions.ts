@@ -1,7 +1,8 @@
 import type { AdjustTab } from './usePosAdjustTabs'
-import type { DockEdge } from './usePosDock'
+import type { DockCorner, DockEdge } from './usePosDock'
 
-// type DockEdge = "left" | "right" | "top" | "bottom";
+const DOCK_EDGES: readonly DockEdge[] = ['left', 'right', 'top', 'bottom']
+const DOCK_CORNERS: readonly DockCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 export interface UsePosMenuActionsOptions {
   //   isDraft: () => boolean;
