@@ -256,6 +256,7 @@ const {
   newTransaction,
   heldTransactions,
   loadingHeldTransactions,
+  heldTransactionsError,
   loadHeldTransactions,
   holdCurrentSale,
   resumeHeldTransaction,
@@ -979,6 +980,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
         <PosHeldTransactions
           :transactions="heldTransactions"
           :loading="loadingHeldTransactions"
+          :error="heldTransactionsError"
           :disabled="processing"
           @refresh="handleRefreshHeld"
           @resume="handleResumeHeldSale"
