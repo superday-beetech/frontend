@@ -360,6 +360,7 @@ const { handlePaymentAmount, handleExactPayment, handleResetPayment } = usePosPa
 })
 
 const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransaction, handleRefreshHeld } = usePosTransactionActions({
+  isProcessing: () => processing.value,
   hasUnsupportedDraftValues: () => hasUnsupportedDraftValues.value,
   isDraft: () => isDraft.value,
   canPostSale: () => canPostSale.value,
