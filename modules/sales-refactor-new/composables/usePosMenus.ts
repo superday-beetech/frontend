@@ -98,17 +98,17 @@ export function usePosMenus(options: UsePosMenusOptions) {
   ])
 
   const dockItems = computed<DockItem[]>(() => [
-    { id: 'search', icon: 'barcode', label: 'Cari produk', shortcut: 'F1' },
-    { id: 'customer', icon: 'user', label: 'Pelanggan', shortcut: 'F2' },
-    { id: 'discount', icon: 'badge-percent', label: 'Diskon', shortcut: 'F4' },
-    { id: 'exact', icon: 'check', label: 'Uang pas', shortcut: 'F9', disabled: options.settlementMode() !== 'paid' },
-    { id: 'hold', icon: 'pause', label: 'Tahan', shortcut: 'F10', disabled: !options.isDraft() },
-    { id: 'new', icon: 'plus', label: 'Transaksi baru', shortcut: 'F11' },
+    { id: 'search', icon: 'barcode', label: 'Cari produk', shortcut: 'Alt+B' },
+    { id: 'customer', icon: 'user', label: 'Pelanggan', shortcut: 'Alt+U' },
+    { id: 'discount', icon: 'badge-percent', label: 'Diskon', shortcut: 'Alt+D' },
+    { id: 'exact', icon: 'check', label: 'Uang pas', shortcut: 'Alt+E', disabled: options.settlementMode() !== 'paid' },
+    { id: 'hold', icon: 'pause', label: 'Tahan', shortcut: 'Alt+H', disabled: !options.isDraft() },
+    { id: 'new', icon: 'plus', label: 'Transaksi baru', shortcut: 'Alt+N' },
     {
       id: 'process',
       icon: 'save',
       label: options.isDraft() ? 'Proses transaksi' : 'Buat draft',
-      shortcut: 'F12',
+      shortcut: 'Alt+R',
       disabled: options.isPosted() || options.isProcessing(),
     },
     { id: 'shortcuts', icon: 'keyboard', label: 'Bantuan shortcut' },
