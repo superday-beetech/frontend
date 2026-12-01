@@ -121,7 +121,9 @@ export function usePosSale(options: PosSaleOptions) {
   // =========================================================
   let reservationRequestId = 0
   let checkoutIdempotencyKey: string | null = null
+  let checkoutRequestFingerprint: string | null = null
   let postIdempotencyKey: string | null = null
+  let postRequestFingerprint: string | null = null
 
   async function loadSaleNumber(forceNew = false): Promise<void> {
     const requestId = ++reservationRequestId
@@ -293,9 +295,14 @@ export function usePosSale(options: PosSaleOptions) {
     try {
       const paymentData = options.payment.buildPaymentData()
 
-      postIdempotencyKey ??= uuidv4()
-      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey)
+      const postFingerprint = `${options.currentSale.value.id}:${JSON.stringify(paymentData)}`
+      if (postRequestFingerprint !== postFingerprint) {
+        postIdempotencyKey = uuidv4()
+        postRequestFingerprint = postFingerprint
+      }
+      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey!)
       postIdempotencyKey = null
+      postRequestFingerprint = null
 
       options.isResumedSale.value = false
 
@@ -322,9 +329,14 @@ export function usePosSale(options: PosSaleOptions) {
       await ensureSaleNumber()
       const payload = buildSalePayload()
       const paymentData = options.payment.buildPaymentData()
-      checkoutIdempotencyKey ??= uuidv4()
-      const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey)
+      const checkoutFingerprint = JSON.stringify({ payload, paymentData })
+      if (checkoutRequestFingerprint !== checkoutFingerprint) {
+        checkoutIdempotencyKey = uuidv4()
+        checkoutRequestFingerprint = checkoutFingerprint
+      }
+      const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey!)
       checkoutIdempotencyKey = null
+      checkoutRequestFingerprint = null
       saleNumber.value = sale.sale_number ?? payload.sale_number
       options.currentSale.value = sale
 
