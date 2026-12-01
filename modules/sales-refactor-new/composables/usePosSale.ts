@@ -138,11 +138,20 @@ export function usePosSale(options: PosSaleOptions) {
 
     const storageKey = `acn:pos:${locationCode}:reservation_key`
 
-    let key = forceNew ? '' : (sessionStorage.getItem(storageKey) ?? '')
+    let key = ''
+    try {
+      key = forceNew ? '' : (sessionStorage.getItem(storageKey) ?? '')
+    } catch {
+      // Storage browser dapat diblokir; reservation tetap berjalan dengan key in-memory.
+    }
 
     if (!key) {
       key = uuidv4()
-      sessionStorage.setItem(storageKey, key)
+      try {
+        sessionStorage.setItem(storageKey, key)
+      } catch {
+        // Tidak menggagalkan transaksi jika sessionStorage tidak tersedia.
+      }
     }
 
     reservationKey.value = key
@@ -155,7 +164,11 @@ export function usePosSale(options: PosSaleOptions) {
       saleNumber.value = result.sale_number
       reservationKey.value = result.reservation_key
 
-      sessionStorage.setItem(storageKey, result.reservation_key)
+      try {
+        sessionStorage.setItem(storageKey, result.reservation_key)
+      } catch {
+        // Tidak menggagalkan reservasi yang sudah berhasil di server.
+      }
     } catch (error) {
       if (requestId === reservationRequestId) {
         saleNumber.value = ''
@@ -260,7 +273,11 @@ export function usePosSale(options: PosSaleOptions) {
       await ensureSaleNumber()
       const payload = buildSalePayload()
 
-      options.currentSale.value = await salesService.createSale(payload)
+      const createdSale = await salesService.createSale(payload)
+      if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0 || createdSale.status !== 'draft') {
+        throw new Error('Respons pembuatan draft tidak valid. Periksa transaksi di server sebelum mencoba kembali.')
+      }
+      options.currentSale.value = createdSale
 
       saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
       options.isResumedSale.value = false
@@ -300,7 +317,11 @@ export function usePosSale(options: PosSaleOptions) {
         postIdempotencyKey = uuidv4()
         postRequestFingerprint = postFingerprint
       }
-      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey!)
+      const postedSale = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey!)
+      if (postedSale.status !== 'posted') {
+        throw new Error('Server belum mengonfirmasi transaksi selesai. Muat ulang status transaksi sebelum mencoba kembali.')
+      }
+      options.currentSale.value = postedSale
       postIdempotencyKey = null
       postRequestFingerprint = null
 
@@ -335,6 +356,9 @@ export function usePosSale(options: PosSaleOptions) {
         checkoutRequestFingerprint = checkoutFingerprint
       }
       const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey!)
+      if (sale.status !== 'posted' || !Number.isSafeInteger(sale.id) || sale.id <= 0) {
+        throw new Error('Server belum mengonfirmasi checkout. Periksa status transaksi sebelum mencoba kembali.')
+      }
       checkoutIdempotencyKey = null
       checkoutRequestFingerprint = null
       saleNumber.value = sale.sale_number ?? payload.sale_number
@@ -447,8 +471,12 @@ export function usePosSale(options: PosSaleOptions) {
       if (!options.currentSale.value) {
         await ensureSaleNumber()
         const payload = buildSalePayload()
-        options.currentSale.value = await salesService.createSale(payload)
-        saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
+        const createdSale = await salesService.createSale(payload)
+        if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0 || createdSale.status !== 'draft') {
+          throw new Error('Respons pembuatan draft untuk transaksi tertahan tidak valid.')
+        }
+        options.currentSale.value = createdSale
+        saleNumber.value = createdSale.sale_number ?? payload.sale_number
         options.isResumedSale.value = false
       }
 
@@ -459,6 +487,9 @@ export function usePosSale(options: PosSaleOptions) {
       }
 
       const heldSale = await salesService.holdSale(activeSale.id)
+      if (heldSale.status !== 'held') {
+        throw new Error('Server belum mengonfirmasi transaksi berhasil ditahan.')
+      }
 
       heldTransactions.value = [
         heldSale,
