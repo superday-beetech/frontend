@@ -73,7 +73,12 @@ function formatCurrency(value: number | string): string {
 }
 
 // ── Actions ──
+
+let productListRequestVersion = 0
+
 async function loadProducts(page = currentPage.value): Promise<void> {
+  const requestVersion = ++productListRequestVersion
+
   loading.value = true
 
   try {
@@ -85,6 +90,8 @@ async function loadProducts(page = currentPage.value): Promise<void> {
       category_id: categoryId.value === '' ? undefined : Number(categoryId.value),
     })
 
+    if (requestVersion !== productListRequestVersion) return
+
     const result = response.data
 
     if (result.error || !result.data) {
@@ -95,9 +102,12 @@ async function loadProducts(page = currentPage.value): Promise<void> {
     pagination.value = result.data.pagination
     currentPage.value = result.data.pagination.current_page
   } catch (error: unknown) {
+    if (requestVersion !== productListRequestVersion) return
     toast.error(getApiErrorMessage(error))
   } finally {
-    loading.value = false
+    if (requestVersion === productListRequestVersion) {
+      loading.value = false
+    }
   }
 }
 
