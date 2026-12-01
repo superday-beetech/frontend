@@ -35,6 +35,7 @@ interface UsePosMenusOptions {
   isDraft: () => boolean
   isPosted: () => boolean
   isProcessing: () => boolean
+  hasCart: () => boolean
 }
 
 /** Menu bar dan dock POS. Eksekusi aksi ditangani usePosMenuActions. */
@@ -102,7 +103,7 @@ export function usePosMenus(options: UsePosMenusOptions) {
     { id: 'customer', icon: 'user', label: 'Pelanggan', shortcut: 'Alt+U' },
     { id: 'discount', icon: 'badge-percent', label: 'Diskon', shortcut: 'Alt+D' },
     { id: 'exact', icon: 'check', label: 'Uang pas', shortcut: 'Alt+E', disabled: options.settlementMode() !== 'paid' },
-    { id: 'hold', icon: 'pause', label: 'Tahan', shortcut: 'Alt+H', disabled: !options.isDraft() },
+    { id: 'hold', icon: 'pause', label: 'Tahan', shortcut: 'Alt+H', disabled: options.isProcessing() || options.isPosted() || !options.hasCart() },
     { id: 'new', icon: 'plus', label: 'Transaksi baru', shortcut: 'Alt+N', disabled: options.isProcessing() || options.isDraft() },
     {
       id: 'process',
