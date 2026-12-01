@@ -153,8 +153,10 @@ export function usePosMenuActions(options: UsePosMenuActionsOptions) {
         }
         // ⬅️ TAMBAHKAN BLOK INI
         else if (id.startsWith('dock-corner-')) {
-          const corner = id.replace('dock-corner-', '') as any
-          options.moveDockCorner(corner)
+          const corner = id.slice('dock-corner-'.length)
+          if (corner === 'top-left' || corner === 'top-right' || corner === 'bottom-left' || corner === 'bottom-right') {
+            options.moveDockCorner(corner)
+          }
         } else if (id.startsWith('page-')) {
           options.openPage(id)
         } else if (id.startsWith('url:')) {
