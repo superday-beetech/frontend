@@ -1,24 +1,19 @@
 <script setup lang="ts">
-/**
- * ProductFormModal — shell orchestration.
- * Business logic tetap berada di useProductForm.
- */
-import { computed, onMounted, ref, toRef, watch } from 'vue'
-import { Package, Save, X } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Package, Boxes, Save, X } from 'lucide-vue-next'
 
 import { useToast } from '@/shared/composables/useToast'
 import { useCurrencyInput } from '@/shared/composables/useCurrencyInput'
-import { useMasterOptions } from '../composables/useMasterOptions.ts'
-import { useProductForm } from './composables/useProductForm.ts'
-import type { InfoRow, PharmacyForm, UnitConversionRow } from './composables/useProductForm.ts'
-import { INFO_TYPE_OPTIONS, STATUS_OPTIONS } from './constants/product.ts'
+import { useMasterOptions } from '../composables/useMasterOptions'
+import { useProductForm } from './composables/useProductForm'
 
-import type { Product, ProductPayload } from '../services/productService.ts'
+import type { InfoRow, PharmacyForm, UnitConversionRow } from './composables/useProductForm'
+
+import productService, { type Product, type ProductPayload } from '../services/productService'
 
 import ProductCoreTab from './product-form/ProductCoreTab.vue'
 import ProductAttributesTab from './product-form/ProductAttributesTab.vue'
-
-type ProductTab = 'product' | 'attributes'
+import { INFO_TYPE_OPTIONS, STATUS_OPTIONS } from './constants/product.ts'
 
 const props = defineProps<{
   product?: Product | null
@@ -29,14 +24,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const tabs = [
-  { key: 'product', label: 'Produk', icon: Package },
-  { key: 'attributes', label: 'Atribut Farmasi', icon: Package },
-] as const satisfies ReadonlyArray<{
-  key: ProductTab
-  label: string
-  icon: typeof Package
-}>
+// ------------------------------------------------------
+// Master options
+// ------------------------------------------------------
 
 const toast = useToast()
 
@@ -49,18 +39,20 @@ const {
   load: loadMasterOptions,
 } = useMasterOptions()
 
-const productRef = toRef(props, 'product')
+// ------------------------------------------------------
+// Product form state
+// ------------------------------------------------------
 
-// ── Currency inputs ──────────────────────────────────────────────
+const editableProduct = ref<Product | null>(null)
+
 const purchasePrice = ref<number | string>(0)
 const sellingPrice = ref<number | string>(0)
 
 const purchasePriceInput = useCurrencyInput(purchasePrice)
 const sellingPriceInput = useCurrencyInput(sellingPrice)
 
-// ── Product form composable ──────────────────────────────────────
 const productForm = useProductForm({
-  product: productRef,
+  product: editableProduct,
   dosageFormOptions,
   onError: (message) => toast.error(message),
   onSuccess: (message) => toast.success(message),
@@ -81,59 +73,186 @@ const {
   reset,
   save,
   loadAttributes,
+  attributesLoaded,
   skuMode,
   setSkuMode,
 } = productForm
 
+// ------------------------------------------------------
+// UI state
+// ------------------------------------------------------
+
+const loadingProduct = ref(false)
+
 const isEditing = computed(() => Boolean(props.product?.id))
 
-const isBusy = computed(() => saving.value || loadingOptions.value)
+const isBusy = computed(() => loadingProduct.value || loadingOptions.value || saving.value)
 
-const canSave = computed(() => optionsLoaded.value && !isBusy.value)
+const canSave = computed(() => {
+  if (isBusy.value || !optionsLoaded.value) {
+    return false
+  }
 
-// ── Price synchronization ────────────────────────────────────────
-function getBaseSellingPrice(product?: Product | null): number {
-  if (!product) return 0
+  if (!isEditing.value) {
+    return true
+  }
 
-  const matchingPrice = product.prices?.find(
-    (price) =>
-      Number(price.unit_id) === Number(product.unit_id) &&
-      price.customer_type == null &&
-      Number(price.min_qty) === 1 &&
-      Number(price.is_active ?? 1) === 1
+  return Boolean(editableProduct.value && attributesLoaded.value)
+})
+
+const tabs = [
+  {
+    key: 'product',
+    label: 'Informasi Produk',
+    icon: Package,
+  },
+  {
+    key: 'attributes',
+    label: 'Atribut Produk',
+    icon: Boxes,
+  },
+] as const
+
+// ------------------------------------------------------
+// Request lifecycle
+// ------------------------------------------------------
+
+let productLoadVersion = 0
+
+function isCurrentProductRequest(version: number): boolean {
+  return version === productLoadVersion
+}
+
+onBeforeUnmount(() => {
+  // Membatalkan seluruh hasil request yang masih berjalan.
+  productLoadVersion++
+})
+
+// ------------------------------------------------------
+// Currency synchronization
+// ------------------------------------------------------
+
+function toSafeNumber(value: number | string | null | undefined): number {
+  const result = Number(value ?? 0)
+  return Number.isFinite(result) ? result : 0
+}
+
+function getGeneralBasePrice(product: Product): number {
+  const price = product.prices?.find(
+    (item) =>
+      Number(item.unit_id) === Number(product.unit_id) &&
+      item.customer_type == null &&
+      Number(item.min_qty) === 1 &&
+      Number(item.is_active ?? 1) === 1
   )
 
-  return Number(matchingPrice?.price ?? product.selling_price ?? 0)
+  return toSafeNumber(price?.price ?? product.selling_price)
+}
+
+function syncCurrency(product: Product | null): void {
+  purchasePrice.value = toSafeNumber(product?.purchase_price)
+  sellingPrice.value = product ? getGeneralBasePrice(product) : 0
 }
 
 watch(purchasePrice, (value) => {
-  const nextValue = Number(value) || 0
-
-  if (form.value.purchase_price !== nextValue) {
-    form.value.purchase_price = nextValue
-  }
+  form.value.purchase_price = toSafeNumber(value)
 })
 
 watch(sellingPrice, (value) => {
-  const nextValue = Number(value) || 0
-
-  if (form.value.selling_price !== nextValue) {
-    form.value.selling_price = nextValue
-  }
+  form.value.selling_price = toSafeNumber(value)
 })
 
-// ── Reset when the selected product changes ─────────────────────
+// ------------------------------------------------------
+// Product loading
+// ------------------------------------------------------
+
+function clearProductForm(): void {
+  editableProduct.value = null
+  reset(null)
+  syncCurrency(null)
+}
+
+/**
+ * Memuat detail lengkap sebelum form edit dapat digunakan.
+ *
+ * Detail list tidak digunakan sebagai sumber data edit.
+ * Relasi units dan prices wajib tersedia karena backend
+ * memperlakukan payload update sebagai full-state.
+ */
+async function loadProduct(product: Product | null | undefined): Promise<void> {
+  const requestVersion = ++productLoadVersion
+  const productId = Number(product?.id)
+
+  clearProductForm()
+
+  if (!Number.isInteger(productId) || productId <= 0) {
+    loadingProduct.value = false
+    return
+  }
+
+  loadingProduct.value = true
+
+  try {
+    const response = await productService.getById(productId)
+
+    if (!isCurrentProductRequest(requestVersion)) {
+      return
+    }
+
+    const result = response.data
+
+    if (result.error || !result.data) {
+      throw new Error(typeof result.message === 'string' ? result.message : 'Gagal memuat detail produk.')
+    }
+
+    const detail = result.data
+
+    // Pastikan relasi full-state tersedia.
+    if (!Array.isArray(detail.units) || !Array.isArray(detail.prices)) {
+      throw new Error('Detail produk belum memuat data satuan dan harga. Penyimpanan dibatalkan.')
+    }
+
+    editableProduct.value = detail
+    reset(detail)
+    syncCurrency(detail)
+
+    // Atribut harus selesai dimuat sebelum update diperbolehkan.
+    await loadAttributes()
+
+    if (!isCurrentProductRequest(requestVersion)) {
+      return
+    }
+
+    if (!attributesLoaded.value) {
+      throw new Error('Atribut produk belum berhasil dimuat. Penyimpanan dibatalkan.')
+    }
+  } catch (error: unknown) {
+    if (!isCurrentProductRequest(requestVersion)) {
+      return
+    }
+
+    clearProductForm()
+
+    toast.error(error instanceof Error ? error.message : 'Gagal memuat detail produk.')
+  } finally {
+    if (isCurrentProductRequest(requestVersion)) {
+      loadingProduct.value = false
+    }
+  }
+}
+
 watch(
-  () => props.product,
-  (product) => {
-    reset(product)
-    purchasePrice.value = Number(product?.purchase_price ?? 0)
-    sellingPrice.value = getBaseSellingPrice(product)
+  () => props.product?.id,
+  () => {
+    void loadProduct(props.product)
   },
   { immediate: true }
 )
 
-// ── Typed child event handlers ───────────────────────────────────
+// ------------------------------------------------------
+// Form updates
+// ------------------------------------------------------
+
 function updateForm(value: ProductPayload): void {
   if (value.sku !== form.value.sku) {
     sku.setManual(value.sku)
@@ -154,25 +273,36 @@ function updateProductInfos(rows: InfoRow[]): void {
   productInfos.value = rows
 }
 
-// ── Unit conversions ────────────────────────────────────────────
+// ------------------------------------------------------
+// Unit conversions
+// ------------------------------------------------------
+
 function addUnitConversion(): void {
+  if (saving.value) return
+
   unitConversions.value.push({
     unit_id: null,
     qty: null,
     selling_price: null,
     is_purchase_unit: 0,
-    is_sale_unit: 1,
+    is_sale_unit: 0,
   })
 }
 
 function removeUnitConversion(index: number): void {
+  if (saving.value) return
   if (index < 0 || index >= unitConversions.value.length) return
 
   unitConversions.value.splice(index, 1)
 }
 
-// ── Product information ─────────────────────────────────────────
+// ------------------------------------------------------
+// Product information
+// ------------------------------------------------------
+
 function addProductInfo(): void {
+  if (saving.value) return
+
   productInfos.value.push({
     group: 'indication',
     title: '',
@@ -181,12 +311,16 @@ function addProductInfo(): void {
 }
 
 function removeProductInfo(index: number): void {
+  if (saving.value) return
   if (index < 0 || index >= productInfos.value.length) return
 
   productInfos.value.splice(index, 1)
 }
 
-// ── Currency input handlers ─────────────────────────────────────
+// ------------------------------------------------------
+// Currency input handlers
+// ------------------------------------------------------
+
 function updatePurchasePrice(value: string): void {
   purchasePriceInput.update(value)
 }
@@ -195,44 +329,77 @@ function updateSellingPrice(value: string): void {
   sellingPriceInput.update(value)
 }
 
-// ── SKU action ──────────────────────────────────────────────────
-async function generateSkuManual(): Promise<void> {
-  if (isEditing.value || saving.value || sku.generating.value) return
+// ------------------------------------------------------
+// SKU
+// ------------------------------------------------------
 
-  if (!form.value.category_id) {
+async function generateSkuManual(): Promise<void> {
+  if (isEditing.value || saving.value || loadingProduct.value || sku.generating.value) {
+    return
+  }
+
+  const categoryId = Number(form.value.category_id)
+  const dosageForm = pharmacyForm.value.dosage_form.trim()
+
+  if (!Number.isInteger(categoryId) || categoryId <= 0) {
     toast.warning('Silakan pilih kategori terlebih dahulu.')
     activeTab.value = 'product'
     return
   }
 
-  const result = await sku.generate(Number(form.value.category_id), pharmacyForm.value.dosage_form.trim())
+  if (!dosageForm) {
+    toast.warning('Silakan pilih bentuk sediaan terlebih dahulu.')
+    activeTab.value = 'attributes'
+    return
+  }
+
+  const result = await sku.generate(categoryId, dosageForm)
 
   if (result) {
     toast.success('SKU berhasil dibuat.')
   }
 }
 
-// ── Save action ─────────────────────────────────────────────────
+// ------------------------------------------------------
+// Save
+// ------------------------------------------------------
+
 async function handleSave(): Promise<void> {
-  if (saving.value) return
+  if (isBusy.value) return
 
   if (!optionsLoaded.value) {
     toast.warning('Data opsi belum berhasil dimuat.')
     return
   }
 
+  if (isEditing.value) {
+    if (!editableProduct.value) {
+      toast.warning('Detail produk belum berhasil dimuat. Silakan coba kembali.')
+      return
+    }
+
+    if (!attributesLoaded.value) {
+      toast.warning('Atribut produk belum berhasil dimuat. Penyimpanan dibatalkan.')
+      return
+    }
+  }
+
   const saved = await save()
 
   if (!saved) return
+
+  editableProduct.value = saved
 
   emit('select', saved)
   emit('close')
 }
 
-// ── Initial data loading ────────────────────────────────────────
-onMounted(async () => {
-  await loadMasterOptions()
-  await loadAttributes()
+// ------------------------------------------------------
+// Initialization
+// ------------------------------------------------------
+
+onMounted(() => {
+  void loadMasterOptions()
 })
 </script>
 
