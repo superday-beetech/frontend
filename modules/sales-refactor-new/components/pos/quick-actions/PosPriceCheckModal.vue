@@ -4,10 +4,6 @@ import PosIcon from '../PosIcon.vue'
 import { searchPosProducts } from '../../../services/posProductSearch'
 import type { ProductSearchResult } from '../../../types/sales'
 
-const emit = defineEmits<{
-  close: []
-}>()
-
 const keyword = ref('')
 const results = ref<ProductSearchResult[]>([])
 const loading = ref(false)
