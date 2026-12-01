@@ -69,7 +69,6 @@ export interface PosSaleOptions {
 
   additionalChargesTotal: ComputedRef<number>
   additionalCharges: Ref<PosAdditionalCharge[]>
-  locationCode: Ref<string>
   payment: {
     isValid: ComputedRef<boolean>
     validationErrors: ComputedRef<string[]>
