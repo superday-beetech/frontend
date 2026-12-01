@@ -348,8 +348,15 @@ export function usePosSale(options: PosSaleOptions) {
       throw new Error('Keranjang berisi data yang belum disimpan. Konfirmasi pembuangan transaksi diperlukan.')
     }
 
-    resetTransactionState()
+    // Reservasi nomor dilakukan sebelum reset. Jika API gagal, keranjang lama
+    // tetap utuh dan kasir dapat mencoba kembali tanpa kehilangan input.
     await loadSaleNumber(true)
+    const nextSaleNumber = saleNumber.value
+    const nextReservationKey = reservationKey.value
+
+    resetTransactionState()
+    saleNumber.value = nextSaleNumber
+    reservationKey.value = nextReservationKey
   }
 
   // =========================================================
@@ -466,19 +473,13 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Detail item transaksi tertahan tidak tersedia. Transaksi belum dilanjutkan.')
       }
 
-      const resumedSale = await salesService.resumeSale(id)
-
-      if (resumedSale.status !== 'draft') {
-        throw new Error('Transaksi gagal dilanjutkan.')
-      }
-
-      const resumedSaleNumber = resumedSale.sale_number || detail.sale_number
+      const resumedSaleNumber = detail.sale_number
       if (!resumedSaleNumber) {
         throw new Error('Nomor transaksi tidak tersedia pada detail transaksi tertahan.')
       }
 
-      // Pulihkan keranjang hanya setelah respons backend tervalidasi.
-      options.cart.value = (detail.items ?? []).map((item: SaleItem): PosCartItem => ({
+      // Siapkan dan validasi seluruh state lokal sebelum mengubah status di server.
+      const restoredCart = detail.items.map((item: SaleItem): PosCartItem => ({
         product_id: item.product_id,
         unit_id: item.unit_id,
         sku: item.sku ?? '',
@@ -495,6 +496,13 @@ export function usePosSale(options: PosSaleOptions) {
         available_stock: undefined,
         notes: item.notes ?? null,
       }))
+
+      const resumedSale = await salesService.resumeSale(id)
+      if (resumedSale.status !== 'draft') {
+        throw new Error('Transaksi gagal dilanjutkan.')
+      }
+
+      options.cart.value = restoredCart
 
       // Pulihkan pelanggan.
 
@@ -514,7 +522,7 @@ export function usePosSale(options: PosSaleOptions) {
       // Pulihkan catatan.
       options.notes.value = detail.notes ?? ''
 
-      saleNumber.value = resumedSaleNumber
+      saleNumber.value = resumedSale.sale_number || resumedSaleNumber
       // Pulihkan transaksi.
       options.currentSale.value = {
         ...detail,
