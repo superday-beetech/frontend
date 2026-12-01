@@ -60,6 +60,7 @@ import PosCloseShiftModal from '../components/pos/quick-actions/PosCloseShiftMod
 import ExpenseFormModal from '@/modules/pharmacy/finance/views/ExpenseFormModal.vue'
 import { useModal } from '@/shared/composables/useModal'
 import { useToast } from '@/shared/composables/useToast'
+import { useConfirm } from '@/shared/composables/useConfirm'
 import financeService from '@/modules/pharmacy/finance/services/financeService'
 import type { ExpensePayload } from '@/modules/pharmacy/finance/types/finance'
 import type { Sale } from '../types/sales.ts'
@@ -68,6 +69,7 @@ defineOptions({ name: 'PosView' })
 
 const modalStore = useModal()
 const toast = useToast()
+const { confirm } = useConfirm()
 const showHeldTransactions = ref(false)
 
 type PosShortcut = 'cash-out' | 'promo' | 'price-check' | 'open-shift' | 'close-shift'
@@ -375,6 +377,14 @@ const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransactio
   resumeHeldTransaction,
   loadHeldTransactions,
   newTransaction,
+  hasUnsavedCart: () => hasUnsavedCart.value,
+  confirmDiscardUnsaved: () => confirm({
+    title: 'Buang transaksi yang belum disimpan?',
+    message: 'Keranjang saat ini belum disimpan ke server. Jika dilanjutkan, seluruh item, pelanggan, diskon, pajak, dan catatan pada keranjang ini akan dibuang.',
+    confirmText: 'Ya, Buang Transaksi',
+    cancelText: 'Kembali',
+    variant: 'danger',
+  }),
   clearMessages,
   setErrorMessage: (text) => {
     errorMessage.value = text
