@@ -499,6 +499,7 @@ const { menus, dockItems } = usePosMenus({
   isDraft: () => isDraft.value,
   isPosted: () => isPosted.value,
   isProcessing: () => processing.value,
+  hasCart: () => cart.value.length > 0,
 })
 
 function onDockMove(edge: DockEdge, offset: number): void {
