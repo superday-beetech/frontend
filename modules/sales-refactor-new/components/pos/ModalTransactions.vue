@@ -192,7 +192,7 @@ function selectAction(action: 'process' | 'hold' | 'close'): void {
           <span v-if="props.processing" class="pos-spinner pos-spinner-sm"></span>
           <PosIcon v-else name="check" :size="13" />
           <span>{{ processLabel }}</span>
-          <kbd class="hidden rounded bg-emerald-700/50 px-1 py-0.5 text-[8px] sm:inline-block">F12</kbd>
+          <kbd class="hidden rounded bg-emerald-700/50 px-1 py-0.5 text-[8px] sm:inline-block">Alt+R</kbd>
         </button>
       </div>
     </footer>
