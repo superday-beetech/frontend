@@ -221,14 +221,14 @@ onBeforeUnmount(() => {
         <button type="button" class="pos-button" :disabled="processing || !canHold" @click="emit('holdTransaction')">
           <PosIcon name="pause" :size="16" />
           <!-- <span class="pos-button-label">Tahan</span> -->
-          <kbd>F10</kbd>
+          <kbd>Alt+H</kbd>
         </button>
 
         <!-- Transaksi baru -->
         <button type="button" class="pos-button" :disabled="processing || !canNew" @click="emit('newTransaction')">
           <PosIcon name="plus" :size="16" />
           <!-- <span class="pos-button-label">Transaksi baru</span> -->
-          <kbd>F11</kbd>
+          <kbd>Alt+N</kbd>
         </button>
 
         <!-- Jam tambahan -->
