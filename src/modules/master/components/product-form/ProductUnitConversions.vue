@@ -5,7 +5,6 @@ import type { OptionItem } from '@/shared/composables/useOption'
 import type { UnitConversionRow } from '../composables/useProductForm'
 
 import OptionSelect from '@/shared/components/ui/form/OptionSelect.vue'
-import BaseButtonSpin from '@/shared/components/ui/form/BaseButtonSpin.vue'
 
 const props = defineProps<{
   rows: UnitConversionRow[]
@@ -20,91 +19,68 @@ const emit = defineEmits<{
 }>()
 
 function updateRow(index: number, patch: Partial<UnitConversionRow>): void {
-  const next = props.rows.map((row, i) => (i === index ? { ...row, ...patch } : { ...row }))
+  const current = props.rows[index]
+  if (!current || props.disabled) return
+
+  const next = props.rows.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row))
 
   emit('update:rows', next)
 }
 
-function updateUnitId(index: number, value: number | string | null): void {
-  const unitId = value != null && value !== '' ? Number(value) : null
+function updateNumber(index: number, key: 'qty' | 'selling_price', value: unknown): void {
+  if (value === '' || value === null || value === undefined) {
+    updateRow(index, { [key]: null })
+    return
+  }
+
+  const number = Number(value)
 
   updateRow(index, {
-    unit_id: unitId !== null && Number.isFinite(unitId) ? unitId : null,
-  })
-}
-
-function updateQuantity(index: number, value: number | string | null): void {
-  const qty = value != null && value !== '' ? Number(value) : null
-
-  updateRow(index, {
-    qty: qty !== null && Number.isFinite(qty) ? qty : null,
-  })
-}
-
-function updateSellingPrice(index: number, value: string): void {
-  const price = value.trim() === '' ? null : Number(value)
-
-  updateRow(index, {
-    selling_price: price !== null && Number.isFinite(price) && price >= 0 ? price : null,
-  })
-}
-
-function updatePurchaseUnit(index: number, checked: boolean): void {
-  updateRow(index, {
-    is_purchase_unit: checked ? 1 : 0,
-  })
-}
-
-function updateSaleUnit(index: number, checked: boolean): void {
-  updateRow(index, {
-    is_sale_unit: checked ? 1 : 0,
+    [key]: Number.isFinite(number) ? number : null,
   })
 }
 </script>
 
 <template>
-  <section>
-    <div class="mb-3">
-      <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Satuan Tambahan</label>
+  <section class="space-y-3">
+    <div class="flex flex-col gap-1">
+      <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-200">Satuan Tambahan</h3>
 
-      <p class="mt-1 text-xs text-slate-500">Faktor konversi dihitung terhadap satuan dasar inventori produk.</p>
+      <p class="text-xs text-slate-500">Faktor konversi dihitung terhadap satuan dasar produk. Contoh: 1 Box = 100 Tablet.</p>
     </div>
 
-    <div v-if="props.rows.length === 0" class="mb-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-500 dark:bg-slate-800">
+    <div
+      v-if="props.rows.length === 0"
+      class="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700"
+    >
       Belum ada satuan tambahan.
     </div>
 
     <div
       v-for="(row, index) in props.rows"
       :key="`${row.unit_id ?? 'new'}-${index}`"
-      class="mb-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
+      class="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"
     >
-      <div class="flex items-center gap-2">
+      <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
           <OptionSelect
             :model-value="row.unit_id"
             :options="props.unitOptions"
             placeholder="Pilih satuan"
+            search-placeholder="Cari satuan..."
             :disabled="props.disabled"
-            @update:model-value="(value) => updateUnitId(index, value)"
-          />
-        </div>
-
-        <span class="text-sm text-slate-500">=</span>
-
-        <div class="w-28">
-          <BaseButtonSpin
-            :model-value="row.qty"
-            :min="0"
-            width="w-auto"
-            :disabled="props.disabled"
-            @update:model-value="(value) => updateQuantity(index, value)"
+            @update:model-value="
+              (value) =>
+                updateRow(index, {
+                  unit_id: value == null ? null : Number(value),
+                })
+            "
           />
         </div>
 
         <button
           type="button"
-          class="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:hover:bg-rose-900/20"
           :disabled="props.disabled"
           aria-label="Hapus satuan"
           @click="emit('remove', index)"
@@ -113,66 +89,86 @@ function updateSaleUnit(index: number, checked: boolean): void {
         </button>
       </div>
 
-      <div class="mt-3 flex flex-wrap gap-4">
-        <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Faktor konversi</label>
+
+          <input
+            :value="row.qty ?? ''"
+            type="number"
+            min="0"
+            step="any"
+            inputmode="decimal"
+            placeholder="Contoh: 10"
+            :disabled="props.disabled"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            @input="(event) => updateNumber(index, 'qty', (event.target as HTMLInputElement).value)"
+          />
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Harga jual satuan (Rp)</label>
+
+          <input
+            :value="row.selling_price ?? ''"
+            type="number"
+            min="0"
+            step="1"
+            inputmode="numeric"
+            placeholder="Masukkan harga jual"
+            :disabled="props.disabled || row.is_sale_unit !== 1"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800"
+            @input="(event) => updateNumber(index, 'selling_price', (event.target as HTMLInputElement).value)"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             :checked="row.is_purchase_unit === 1"
             :disabled="props.disabled"
-            @change="updatePurchaseUnit(index, ($event.target as HTMLInputElement).checked)"
+            class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            @change="
+              (event) =>
+                updateRow(index, {
+                  is_purchase_unit: (event.target as HTMLInputElement).checked ? 1 : 0,
+                })
+            "
           />
           Satuan pembelian
         </label>
 
-        <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             :checked="row.is_sale_unit === 1"
             :disabled="props.disabled"
-            @change="updateSaleUnit(index, ($event.target as HTMLInputElement).checked)"
+            class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            @change="
+              (event) =>
+                updateRow(index, {
+                  is_sale_unit: (event.target as HTMLInputElement).checked ? 1 : 0,
+                  selling_price: (event.target as HTMLInputElement).checked ? row.selling_price : null,
+                })
+            "
           />
           Satuan penjualan
         </label>
       </div>
 
-      <div v-if="row.is_sale_unit === 1" class="mt-3">
-        <label :for="`unit-selling-price-${index}`" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-          Harga jual satuan ini
-        </label>
-
-        <div class="relative">
-          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">Rp</span>
-
-          <input
-            :id="`unit-selling-price-${index}`"
-            type="number"
-            min="0"
-            step="1"
-            inputmode="numeric"
-            :value="row.selling_price ?? ''"
-            :disabled="props.disabled"
-            placeholder="Masukkan harga jual"
-            class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-3 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            @input="updateSellingPrice(index, ($event.target as HTMLInputElement).value)"
-          />
-        </div>
-
-        <p class="mt-1 text-xs text-slate-500">Harga jual ketika produk dijual menggunakan satuan ini.</p>
-      </div>
+      <p class="text-xs text-slate-500">Harga jual hanya diperlukan jika satuan ini digunakan untuk penjualan.</p>
     </div>
 
     <button
       type="button"
-      class="mt-2 inline-flex items-center gap-2 rounded-lg border border-primary-600 px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 disabled:opacity-50"
+      class="inline-flex items-center justify-center gap-2 rounded-lg border border-primary-600 px-3 py-2 text-sm font-medium text-primary-700 transition hover:bg-primary-50 disabled:opacity-50 dark:border-primary-500 dark:text-primary-400 dark:hover:bg-primary-900/20"
       :disabled="props.disabled"
       @click="emit('add')"
     >
       <Plus class="h-4 w-4" />
       Tambah Satuan
     </button>
-
-    <p class="mt-2 text-xs text-slate-500">
-      Contoh: satuan dasar Tablet, Strip = 10 Tablet, Box = 100 Tablet. Setiap satuan penjualan dapat memiliki harga berbeda.
-    </p>
   </section>
 </template>
