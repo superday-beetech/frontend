@@ -693,7 +693,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
             :items="cart"
             :subtotal="subtotal"
             :disabled="transactionLocked || processing"
-            shortcut="Alt+K"
+            shortcut="Alt+B"
             :keyword="keyword"
             :results="searchResults"
             :sale-number="currentSale?.sale_number ?? saleNumber"
