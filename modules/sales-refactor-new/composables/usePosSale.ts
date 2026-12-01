@@ -96,6 +96,8 @@ export function usePosSale(options: PosSaleOptions) {
 
   const heldTransactions = ref<Sale[]>([])
   const loadingHeldTransactions = ref(false)
+  const heldTransactionsError = ref<string | null>(null)
+  let heldTransactionsRequest: Promise<void> | null = null
   const saleNumber = ref('')
   const reservationKey = ref('')
   const loadingSaleNumber = ref(false)
@@ -330,20 +332,25 @@ export function usePosSale(options: PosSaleOptions) {
   // NEW TRANSACTION
   // =========================================================
 
-  function newTransaction(): void {
-    if (options.processing.value) {
-      throw new Error('Transaksi sedang diproses.')
+  async function newTransaction(discardUnsaved = false): Promise<void> {
+    if (options.processing.value || loadingSaleNumber.value) {
+      throw new Error('Transaksi atau nomor transaksi sedang diproses.')
     }
 
-    if (options.currentSale.value && options.currentSale.value.status === 'draft') {
-      throw new Error('Draft belum diselesaikan. Jangan tinggalkan transaksi ini.')
+    const activeSale = options.currentSale.value
+
+    if (activeSale && activeSale.status !== 'posted' && activeSale.status !== 'cancelled') {
+      throw new Error('Transaksi tersimpan belum selesai. Selesaikan, tahan, atau batalkan transaksi terlebih dahulu.')
+    }
+
+    const hasUnpersistedCart = options.cart.value.length > 0 && activeSale?.status !== 'posted'
+
+    if (hasUnpersistedCart && !discardUnsaved) {
+      throw new Error('Keranjang berisi data yang belum disimpan. Konfirmasi pembuangan transaksi diperlukan.')
     }
 
     resetTransactionState()
-
-    void loadSaleNumber(true).catch((error) => {
-      console.error('Gagal mengambil nomor transaksi:', error)
-    })
+    await loadSaleNumber(true)
   }
 
   // =========================================================
@@ -351,24 +358,35 @@ export function usePosSale(options: PosSaleOptions) {
   // =========================================================
 
   async function loadHeldTransactions(): Promise<void> {
-    if (loadingHeldTransactions.value) return
+    if (heldTransactionsRequest) {
+      return heldTransactionsRequest
+    }
 
     loadingHeldTransactions.value = true
+    heldTransactionsError.value = null
 
-    try {
-      const result = await salesService.getSales({
-        page: 1,
-        per_page: 100,
-        status: 'held',
-      })
+    const request = (async () => {
+      try {
+        const result = await salesService.getSales({
+          page: 1,
+          per_page: 100,
+          status: 'held',
+        })
 
-      heldTransactions.value = result.data
-    } catch (error) {
-      // Silent — atau log
-      heldTransactions.value = [] // reset
-    } finally {
-      loadingHeldTransactions.value = false
-    }
+        heldTransactions.value = result.data
+      } catch (error) {
+        heldTransactionsError.value = error instanceof Error
+          ? error.message
+          : 'Gagal memuat transaksi tertahan.'
+        throw error
+      } finally {
+        loadingHeldTransactions.value = false
+        heldTransactionsRequest = null
+      }
+    })()
+
+    heldTransactionsRequest = request
+    return request
   }
 
   // =========================================================
@@ -378,25 +396,41 @@ export function usePosSale(options: PosSaleOptions) {
   async function holdCurrentSale(): Promise<Sale | null> {
     if (options.processing.value) return null
 
-    if (!options.currentSale.value) {
-      await createDraft()
-    }
-
-    if (!options.currentSale.value || options.currentSale.value.status !== 'draft') {
-      throw new Error('Hanya draft aktif yang dapat ditahan.')
+    if (options.cart.value.length === 0 && !options.currentSale.value) {
+      throw new Error('Keranjang kosong. Tidak ada transaksi untuk ditahan.')
     }
 
     options.processing.value = true
 
     try {
-      const heldSale = await salesService.holdSale(options.currentSale.value.id)
+      if (!options.currentSale.value) {
+        const payload = buildSalePayload()
+        options.currentSale.value = await salesService.createSale(payload)
+        saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
+        options.isResumedSale.value = false
+      }
 
-      heldTransactions.value = [heldSale, ...heldTransactions.value.filter((item) => item.id !== heldSale.id)]
+      const activeSale = options.currentSale.value
+
+      if (!activeSale || activeSale.status !== 'draft') {
+        throw new Error('Hanya draft aktif yang dapat ditahan.')
+      }
+
+      const heldSale = await salesService.holdSale(activeSale.id)
+
+      heldTransactions.value = [
+        heldSale,
+        ...heldTransactions.value.filter((item) => item.id !== heldSale.id),
+      ]
 
       resetTransactionState()
+
+      // Penahanan sudah berhasil. Kegagalan reservasi nomor berikutnya tidak
+      // boleh dilaporkan sebagai kegagalan hold atau menghapus hasil hold.
       void loadSaleNumber(true).catch((error) => {
-        console.error('Gagal mengambil nomor transaksi:', error)
+        console.error('Gagal mengambil nomor transaksi berikutnya:', error)
       })
+
       return heldSale
     } finally {
       options.processing.value = false
@@ -538,6 +572,7 @@ export function usePosSale(options: PosSaleOptions) {
 
     heldTransactions,
     loadingHeldTransactions,
+    heldTransactionsError,
     buildSalePayload,
     createDraft,
     postCurrentSale,
