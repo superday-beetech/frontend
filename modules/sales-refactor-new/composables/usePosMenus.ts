@@ -40,7 +40,10 @@ interface UsePosMenusOptions {
 
 /** Menu bar dan dock POS. Eksekusi aksi ditangani usePosMenuActions. */
 export function usePosMenus(options: UsePosMenusOptions) {
-  const pageMenuItems = computed<MenuEntry[]>(() => [])
+  const pageMenuItems = computed<MenuEntry[]>(() => [
+    { id: 'page-dashboard', label: 'Dashboard' },
+    { id: 'page-sales', label: 'Laporan Penjualan' },
+  ])
 
   const menus = computed<MenuGroup[]>(() => [
     {
