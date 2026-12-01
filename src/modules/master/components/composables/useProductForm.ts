@@ -114,6 +114,9 @@ export function useProductForm(options: UseProductFormOptions) {
   const saving = ref(false)
   const skuMode = ref<SkuMode>('manual')
 
+  const attributesLoaded = ref(false)
+  let attributeLoadVersion = 0
+
   const form = ref<ProductPayload>(createEmptyProductForm())
   const pharmacyForm = ref<PharmacyForm>(createEmptyPharmacyForm())
   const pharmacyAttributeId = ref<number | null>(null)
@@ -254,6 +257,9 @@ export function useProductForm(options: UseProductFormOptions) {
   }
 
   function reset(productData?: Product | null): void {
+    attributeLoadVersion++
+    attributesLoaded.value = !productData?.id
+
     form.value = {
       sku: productData?.sku ?? '',
       barcode: productData?.barcode ?? null,
@@ -631,13 +637,22 @@ export function useProductForm(options: UseProductFormOptions) {
 
   async function save(): Promise<Product | null> {
     if (saving.value) return null
+
+    const productId = toPositiveId(product.value?.id)
+
+    if (productId && !attributesLoaded.value) {
+      onWarning?.('Atribut produk belum berhasil dimuat. Penyimpanan dibatalkan agar data lama tidak terhapus.')
+
+      activeTab.value = 'attributes'
+      return null
+    }
+
     if (!validate()) return null
 
     saving.value = true
 
     try {
       const payload = buildPayload()
-      const productId = product.value?.id
 
       const response = productId ? await productService.update(productId, payload) : await productService.create(payload)
 
@@ -650,7 +665,7 @@ export function useProductForm(options: UseProductFormOptions) {
       onSuccess?.(productId ? 'Produk berhasil diperbarui.' : 'Produk berhasil ditambahkan.')
 
       return result.data
-    } catch (error) {
+    } catch (error: unknown) {
       onError?.(error instanceof Error ? error.message : 'Gagal menyimpan produk.')
 
       return null
@@ -660,14 +675,32 @@ export function useProductForm(options: UseProductFormOptions) {
   }
 
   async function loadAttributes(): Promise<void> {
-    const productId = product.value?.id
-    if (!productId) return
+    const productId = toPositiveId(product.value?.id)
+
+    if (!productId) {
+      attributesLoaded.value = true
+      return
+    }
+
+    const requestVersion = ++attributeLoadVersion
+
+    const isCurrentRequest = (): boolean => {
+      return requestVersion === attributeLoadVersion && Number(product.value?.id) === productId
+    }
+
+    attributesLoaded.value = false
 
     try {
       const response = await productService.getAttributes(productId)
-      const attributes = response.data
 
-      const pharmacy = attributes?.pharmacy?.[0]
+      if (!isCurrentRequest()) return
+
+      if (response.error || !response.data) {
+        throw new Error(typeof response.message === 'string' ? response.message : 'Gagal memuat atribut produk.')
+      }
+
+      const attributes = response.data
+      const pharmacy = attributes.pharmacy?.[0]
 
       if (pharmacy) {
         pharmacyAttributeId.value = pharmacy.id
@@ -692,7 +725,7 @@ export function useProductForm(options: UseProductFormOptions) {
         pharmacyForm.value = createEmptyPharmacyForm()
       }
 
-      productInfos.value = (attributes?.info ?? []).map((info) => ({
+      productInfos.value = (attributes.info ?? []).map((info) => ({
         id: info.id,
         group: info.attr_group,
         title: info.title ?? '',
@@ -702,14 +735,26 @@ export function useProductForm(options: UseProductFormOptions) {
       unitConversions.value = mapUnitConversions(product.value)
 
       images.reset(
-        (attributes?.image ?? []).map((image) => ({
-          id: image.id,
-          url: BACKEND_URL + (image.value_json?.url ?? ''),
-          isPrimary: Number(image.is_primary) === 1,
-        }))
+        (attributes.image ?? [])
+          .map((image) => ({
+            id: image.id,
+            url: image.value_json?.url
+              ? image.value_json.url.startsWith('http')
+                ? image.value_json.url
+                : `${BACKEND_URL}${image.value_json.url}`
+              : '',
+            isPrimary: Number(image.is_primary) === 1,
+          }))
+          .filter((image) => Boolean(image.url))
       )
-    } catch {
-      onWarning?.('Sebagian atribut produk gagal dimuat.')
+
+      attributesLoaded.value = true
+    } catch (error: unknown) {
+      if (!isCurrentRequest()) return
+
+      attributesLoaded.value = false
+
+      onWarning?.(error instanceof Error ? `Atribut produk gagal dimuat: ${error.message}` : 'Atribut produk gagal dimuat.')
     }
   }
 
@@ -720,10 +765,12 @@ export function useProductForm(options: UseProductFormOptions) {
     setSkuMode,
     form,
     pharmacyForm,
+    pharmacyAttributeId,
     unitConversions,
     productInfos,
     sku,
     images,
+    attributesLoaded,
     selectedDosageFormId,
     onDosageFormChange,
     reset,
