@@ -274,10 +274,13 @@ export function usePosSale(options: PosSaleOptions) {
       const payload = buildSalePayload()
 
       const createdSale = await salesService.createSale(payload)
-      if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0 || createdSale.status !== 'draft') {
-        throw new Error('Respons pembuatan draft tidak valid. Periksa transaksi di server sebelum mencoba kembali.')
+      if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0) {
+        throw new Error('Server mengembalikan ID draft tidak valid. Periksa transaksi di server sebelum mencoba kembali.')
       }
       options.currentSale.value = createdSale
+      if (createdSale.status !== 'draft') {
+        throw new Error('Draft telah tercatat tetapi status respons tidak sesuai. Periksa transaksi sebelum mencoba kembali.')
+      }
 
       saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
       options.isResumedSale.value = false
@@ -318,10 +321,10 @@ export function usePosSale(options: PosSaleOptions) {
         postRequestFingerprint = postFingerprint
       }
       const postedSale = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey!)
+      options.currentSale.value = postedSale
       if (postedSale.status !== 'posted') {
         throw new Error('Server belum mengonfirmasi transaksi selesai. Muat ulang status transaksi sebelum mencoba kembali.')
       }
-      options.currentSale.value = postedSale
       postIdempotencyKey = null
       postRequestFingerprint = null
 
@@ -356,13 +359,15 @@ export function usePosSale(options: PosSaleOptions) {
         checkoutRequestFingerprint = checkoutFingerprint
       }
       const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey!)
+      if (Number.isSafeInteger(sale.id) && sale.id > 0) {
+        options.currentSale.value = sale
+      }
       if (sale.status !== 'posted' || !Number.isSafeInteger(sale.id) || sale.id <= 0) {
         throw new Error('Server belum mengonfirmasi checkout. Periksa status transaksi sebelum mencoba kembali.')
       }
       checkoutIdempotencyKey = null
       checkoutRequestFingerprint = null
       saleNumber.value = sale.sale_number ?? payload.sale_number
-      options.currentSale.value = sale
 
       return { status: 'synced', sale }
     } finally {
@@ -472,10 +477,13 @@ export function usePosSale(options: PosSaleOptions) {
         await ensureSaleNumber()
         const payload = buildSalePayload()
         const createdSale = await salesService.createSale(payload)
-        if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0 || createdSale.status !== 'draft') {
-          throw new Error('Respons pembuatan draft untuk transaksi tertahan tidak valid.')
+        if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0) {
+          throw new Error('Server mengembalikan ID draft tidak valid untuk transaksi tertahan.')
         }
         options.currentSale.value = createdSale
+        if (createdSale.status !== 'draft') {
+          throw new Error('Draft tercatat tetapi status respons tidak sesuai. Periksa transaksi sebelum mencoba kembali.')
+        }
         saleNumber.value = createdSale.sale_number ?? payload.sale_number
         options.isResumedSale.value = false
       }
