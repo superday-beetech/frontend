@@ -3,12 +3,18 @@ import PosIcon from "./PosIcon.vue"
 defineProps<{ visible: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const shortcuts = [
-  { key: "F1", label: "Cari produk / scan barcode" }, { key: "F2", label: "Fokus pelanggan" },
-  { key: "F3", label: "Fokus keranjang" }, { key: "F4", label: "Diskon transaksi" },
-  { key: "F5", label: "Biaya tambahan" }, { key: "F6", label: "Mode pembayaran" },
-  { key: "F7", label: "Metode pembayaran" }, { key: "F8", label: "Nominal pembayaran" },
-  { key: "F9", label: "Uang pas" }, { key: "F10", label: "Tahan transaksi" },
-  { key: "F11", label: "Transaksi baru" }, { key: "F12", label: "Proses transaksi" },
+  { key: "Alt+B", label: "Cari produk / scan barcode" },
+  { key: "Alt+U", label: "Fokus pelanggan" },
+  { key: "Alt+K", label: "Fokus keranjang" },
+  { key: "Alt+D", label: "Diskon transaksi" },
+  { key: "Alt+M", label: "Fokus pembayaran" },
+  { key: "Alt+V", label: "Fokus nominal pembayaran" },
+  { key: "Alt+E", label: "Uang pas" },
+  { key: "Alt+H", label: "Tahan transaksi" },
+  { key: "Alt+N", label: "Transaksi baru" },
+  { key: "Alt+R", label: "Buka / proses pembayaran" },
+  { key: "Alt+0…8", label: "Nominal cepat pembayaran tunai" },
+  { key: "Alt+/", label: "Bantuan shortcut" },
   { key: "ESC", label: "Tutup bantuan" },
 ]
 </script>
