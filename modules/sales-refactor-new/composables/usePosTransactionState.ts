@@ -13,7 +13,6 @@ interface UsePosTransactionStateOptions {
 export function usePosTransactionState(options: UsePosTransactionStateOptions) {
   //   const hasUnsavedCart = computed(() => options.cart.value.length > 0 && !options.isDraft.value && !options.isPosted.value);
   const hasUnsavedCart = computed(() => options.cart.value.length > 0 && !options.isDraft.value && !options.isPosted.value)
-  const hasUnsupportedDraftValues = computed(() => false)
 
   const saleStatus = computed(() => {
     if (options.isPosted.value) return 'Selesai'
@@ -34,7 +33,6 @@ export function usePosTransactionState(options: UsePosTransactionStateOptions) {
 
   return {
     hasUnsavedCart,
-    hasUnsupportedDraftValues,
     saleStatus,
     settlementLabel,
   }
