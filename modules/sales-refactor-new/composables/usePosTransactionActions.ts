@@ -3,7 +3,6 @@ interface HeldSale {
   sale_number: string
 }
 interface UsePosTransactionActionsOptions {
-  hasUnsupportedDraftValues: () => boolean
   isProcessing: () => boolean
   canPostSale: () => boolean
   isPaymentValid: () => boolean
@@ -44,10 +43,6 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   async function handlePostSale(): Promise<boolean> {
     if (options.isProcessing()) return false
     options.clearMessages()
-    if (options.hasUnsupportedDraftValues()) {
-      options.setErrorMessage('Draft berisi nilai yang belum didukung. Periksa kembali penyesuaian transaksi sebelum memproses.')
-      return false
-    }
     if (!options.canPostSale() || !options.isPaymentValid()) {
       options.setErrorMessage('Pembayaran belum valid. Periksa metode, nominal, jatuh tempo, dan konfirmasi pembayaran.')
       return false
@@ -67,10 +62,6 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   async function handleCheckout(): Promise<boolean> {
     if (options.isProcessing()) return false
     options.clearMessages()
-    if (options.hasUnsupportedDraftValues()) {
-      options.setErrorMessage('Transaksi berisi nilai yang belum didukung. Periksa kembali sebelum memproses.')
-      return false
-    }
     if (!options.isPaymentValid()) {
       options.setErrorMessage('Pembayaran belum valid. Periksa metode, nominal, jatuh tempo, dan konfirmasi pembayaran.')
       return false
