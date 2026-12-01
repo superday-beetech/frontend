@@ -2,7 +2,7 @@
 import '../styles/pos.css'
 import PosIcon from '../components/pos/PosIcon.vue'
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 
 import CustomerAutocomplete from '../components/pos/posCustomerAutocomplete.vue'
 import PosAdditionalCharges from '../components/pos/PosAdditionalCharges.vue'
@@ -280,11 +280,6 @@ const { hasUnsavedCart, hasUnsupportedDraftValues, saleStatus, settlementLabel }
   additionalChargesTotal,
   settlementMode,
 })
-onMounted(() => {
-  void loadSaleNumber().catch((error) => {
-    console.error('Gagal mengambil nomor transaksi:', error)
-  })
-})
 const canCheckout = computed(() => cart.value.length > 0 && isPaymentValid.value && !processing.value)
 const { clockTime, greeting, cartFlash } = usePosDelight(subtotal)
 
@@ -539,9 +534,9 @@ function openTransactionModal(): void {
   showTransactionModal.value = true
 }
 
-function handleResumeHeldSale(sale: Sale): void {
-  showHeldTransactions.value = false
-  handleResumeSale(sale)
+async function handleResumeHeldSale(sale: Sale): Promise<void> {
+  const resumed = await handleResumeSale(sale)
+  if (resumed) showHeldTransactions.value = false
 }
 
 async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'): Promise<void> {
@@ -586,14 +581,14 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
       :status="saleStatus"
       :processing="processing"
       :loading-held="loadingHeldTransactions"
-      :can-hold="!isPosted"
-      :can-new="isPosted"
+       :can-hold="cart.length > 0 && !isPosted"
+       :can-new="!processing && !isDraft"
       @back="goToDashboard"
       @new-transaction="handleNewTransaction"
       @hold-transaction="handleHoldSale"
       @refresh="handleRefreshHeld"
       @toggle-sound="togglePosSound"
-      @toggle-shortcuts="shortcutHelp = !shortcutHelp"
+      @toggle-shortcuts="toggleShortcutHelp"
       @action="runAction"
     />
 
@@ -905,7 +900,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
               <template v-else>
                 <PosIcon name="credit-card" :size="20" />
                 <span class="text-base font-extrabold tracking-wide">BAYAR</span>
-                <span class="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold">F12</span>
+                <span class="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold">Alt+R</span>
               </template>
             </button>
 
