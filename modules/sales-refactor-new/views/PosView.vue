@@ -273,7 +273,7 @@ const {
   loadSaleNumber,
 } = usePos({ searchProducts: searchPosProducts })
 
-const { hasUnsavedCart, hasUnsupportedDraftValues, saleStatus, settlementLabel } = usePosTransactionState({
+const { hasUnsavedCart, saleStatus, settlementLabel } = usePosTransactionState({
   cart,
   isDraft,
   isPosted,
@@ -361,7 +361,6 @@ const { handlePaymentAmount, handleExactPayment, handleResetPayment } = usePosPa
 
 const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransaction, handleRefreshHeld } = usePosTransactionActions({
   isProcessing: () => processing.value,
-  hasUnsupportedDraftValues: () => hasUnsupportedDraftValues.value,
   isDraft: () => isDraft.value,
   canPostSale: () => canPostSale.value,
   isPaymentValid: () => isPaymentValid.value,
