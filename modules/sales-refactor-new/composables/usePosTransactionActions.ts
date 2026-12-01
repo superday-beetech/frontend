@@ -14,7 +14,9 @@ interface UsePosTransactionActionsOptions {
   holdCurrentSale: () => Promise<unknown>
   resumeHeldTransaction: (saleId: number) => Promise<unknown>
   loadHeldTransactions: () => Promise<unknown>
-  newTransaction: () => void
+  newTransaction: (discardUnsaved?: boolean) => Promise<void>
+  hasUnsavedCart: () => boolean
+  confirmDiscardUnsaved: () => Promise<boolean>
 
   clearMessages: () => void
   setErrorMessage: (message: string) => void
@@ -153,7 +155,14 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
 
   async function handleNewTransaction(): Promise<boolean> {
     try {
-      options.newTransaction()
+      const discardUnsaved = options.hasUnsavedCart()
+
+      if (discardUnsaved) {
+        const confirmed = await options.confirmDiscardUnsaved()
+        if (!confirmed) return false
+      }
+
+      await options.newTransaction(discardUnsaved)
       options.clearMessages()
       options.focusBarcode()
       return true
