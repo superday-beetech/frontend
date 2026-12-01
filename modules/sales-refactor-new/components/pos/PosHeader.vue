@@ -97,12 +97,12 @@ const statusClass = computed(() => ({
       >
         <PosIcon name="pause" :size="16" />
         <span class="pos-button-label">Tahan</span>
-        <kbd>F10</kbd>
+        <kbd>Alt+H</kbd>
       </button>
       <button type="button" class="pos-button pos-button-primary" :disabled="processing || !canNew" @click="emit('newTransaction')">
         <PosIcon name="plus" :size="16" />
         <span class="pos-button-label">Transaksi baru</span>
-        <kbd>F11</kbd>
+        <kbd>Alt+N</kbd>
       </button>
     </div>
   </header>

@@ -69,7 +69,6 @@ export interface PosSaleOptions {
 
   additionalChargesTotal: ComputedRef<number>
   additionalCharges: Ref<PosAdditionalCharge[]>
-  locationCode: Ref<string>
   payment: {
     isValid: ComputedRef<boolean>
     validationErrors: ComputedRef<string[]>
@@ -96,6 +95,8 @@ export function usePosSale(options: PosSaleOptions) {
 
   const heldTransactions = ref<Sale[]>([])
   const loadingHeldTransactions = ref(false)
+  const heldTransactionsError = ref<string | null>(null)
+  let heldTransactionsRequest: Promise<void> | null = null
   const saleNumber = ref('')
   const reservationKey = ref('')
   const loadingSaleNumber = ref(false)
@@ -119,6 +120,10 @@ export function usePosSale(options: PosSaleOptions) {
   // BUILD SALE PAYLOAD
   // =========================================================
   let reservationRequestId = 0
+  let checkoutIdempotencyKey: string | null = null
+  let checkoutRequestFingerprint: string | null = null
+  let postIdempotencyKey: string | null = null
+  let postRequestFingerprint: string | null = null
 
   async function loadSaleNumber(forceNew = false): Promise<void> {
     const requestId = ++reservationRequestId
@@ -133,11 +138,20 @@ export function usePosSale(options: PosSaleOptions) {
 
     const storageKey = `acn:pos:${locationCode}:reservation_key`
 
-    let key = forceNew ? '' : (sessionStorage.getItem(storageKey) ?? '')
+    let key = ''
+    try {
+      key = forceNew ? '' : (sessionStorage.getItem(storageKey) ?? '')
+    } catch {
+      // Storage browser dapat diblokir; reservation tetap berjalan dengan key in-memory.
+    }
 
     if (!key) {
       key = uuidv4()
-      sessionStorage.setItem(storageKey, key)
+      try {
+        sessionStorage.setItem(storageKey, key)
+      } catch {
+        // Tidak menggagalkan transaksi jika sessionStorage tidak tersedia.
+      }
     }
 
     reservationKey.value = key
@@ -150,7 +164,11 @@ export function usePosSale(options: PosSaleOptions) {
       saleNumber.value = result.sale_number
       reservationKey.value = result.reservation_key
 
-      sessionStorage.setItem(storageKey, result.reservation_key)
+      try {
+        sessionStorage.setItem(storageKey, result.reservation_key)
+      } catch {
+        // Tidak menggagalkan reservasi yang sudah berhasil di server.
+      }
     } catch (error) {
       if (requestId === reservationRequestId) {
         saleNumber.value = ''
@@ -165,7 +183,22 @@ export function usePosSale(options: PosSaleOptions) {
     }
   }
 
+  async function ensureSaleNumber(): Promise<void> {
+    if (saleNumber.value.trim() && reservationKey.value.trim()) return
+    if (loadingSaleNumber.value) {
+      throw new Error('Nomor transaksi sedang disiapkan. Tunggu sebentar lalu coba kembali.')
+    }
+    await loadSaleNumber(true)
+    if (!saleNumber.value.trim() || !reservationKey.value.trim()) {
+      throw new Error('Nomor transaksi belum berhasil disiapkan. Coba kembali.')
+    }
+  }
+
   function buildSalePayload(): CreateSalePayload {
+    if (!saleNumber.value.trim() || !reservationKey.value.trim()) {
+      throw new Error('Nomor transaksi belum tersedia. Muat ulang nomor transaksi sebelum melanjutkan.')
+    }
+
     if (options.cart.value.length === 0) {
       throw new Error('Keranjang masih kosong.')
     }
@@ -237,9 +270,17 @@ export function usePosSale(options: PosSaleOptions) {
     options.processing.value = true
 
     try {
+      await ensureSaleNumber()
       const payload = buildSalePayload()
 
-      options.currentSale.value = await salesService.createSale(payload)
+      const createdSale = await salesService.createSale(payload)
+      if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0) {
+        throw new Error('Server mengembalikan ID draft tidak valid. Periksa transaksi di server sebelum mencoba kembali.')
+      }
+      options.currentSale.value = createdSale
+      if (createdSale.status !== 'draft') {
+        throw new Error('Draft telah tercatat tetapi status respons tidak sesuai. Periksa transaksi sebelum mencoba kembali.')
+      }
 
       saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
       options.isResumedSale.value = false
@@ -274,7 +315,18 @@ export function usePosSale(options: PosSaleOptions) {
     try {
       const paymentData = options.payment.buildPaymentData()
 
-      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData)
+      const postFingerprint = `${options.currentSale.value.id}:${JSON.stringify(paymentData)}`
+      if (postRequestFingerprint !== postFingerprint) {
+        postIdempotencyKey = uuidv4()
+        postRequestFingerprint = postFingerprint
+      }
+      const postedSale = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey!)
+      options.currentSale.value = postedSale
+      if (postedSale.status !== 'posted') {
+        throw new Error('Server belum mengonfirmasi transaksi selesai. Muat ulang status transaksi sebelum mencoba kembali.')
+      }
+      postIdempotencyKey = null
+      postRequestFingerprint = null
 
       options.isResumedSale.value = false
 
@@ -298,11 +350,24 @@ export function usePosSale(options: PosSaleOptions) {
     options.processing.value = true
 
     try {
+      await ensureSaleNumber()
       const payload = buildSalePayload()
       const paymentData = options.payment.buildPaymentData()
-      const sale = await salesService.checkout(payload, paymentData, uuidv4())
+      const checkoutFingerprint = JSON.stringify({ payload, paymentData })
+      if (checkoutRequestFingerprint !== checkoutFingerprint) {
+        checkoutIdempotencyKey = uuidv4()
+        checkoutRequestFingerprint = checkoutFingerprint
+      }
+      const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey!)
+      if (Number.isSafeInteger(sale.id) && sale.id > 0) {
+        options.currentSale.value = sale
+      }
+      if (sale.status !== 'posted' || !Number.isSafeInteger(sale.id) || sale.id <= 0) {
+        throw new Error('Server belum mengonfirmasi checkout. Periksa status transaksi sebelum mencoba kembali.')
+      }
+      checkoutIdempotencyKey = null
+      checkoutRequestFingerprint = null
       saleNumber.value = sale.sale_number ?? payload.sale_number
-      options.currentSale.value = sale
 
       return { status: 'synced', sale }
     } finally {
@@ -330,20 +395,32 @@ export function usePosSale(options: PosSaleOptions) {
   // NEW TRANSACTION
   // =========================================================
 
-  function newTransaction(): void {
-    if (options.processing.value) {
-      throw new Error('Transaksi sedang diproses.')
+  async function newTransaction(discardUnsaved = false): Promise<void> {
+    if (options.processing.value || loadingSaleNumber.value) {
+      throw new Error('Transaksi atau nomor transaksi sedang diproses.')
     }
 
-    if (options.currentSale.value && options.currentSale.value.status === 'draft') {
-      throw new Error('Draft belum diselesaikan. Jangan tinggalkan transaksi ini.')
+    const activeSale = options.currentSale.value
+
+    if (activeSale && activeSale.status !== 'posted' && activeSale.status !== 'cancelled') {
+      throw new Error('Transaksi tersimpan belum selesai. Selesaikan, tahan, atau batalkan transaksi terlebih dahulu.')
     }
+
+    const hasUnpersistedCart = options.cart.value.length > 0 && activeSale?.status !== 'posted'
+
+    if (hasUnpersistedCart && !discardUnsaved) {
+      throw new Error('Keranjang berisi data yang belum disimpan. Konfirmasi pembuangan transaksi diperlukan.')
+    }
+
+    // Reservasi nomor dilakukan sebelum reset. Jika API gagal, keranjang lama
+    // tetap utuh dan kasir dapat mencoba kembali tanpa kehilangan input.
+    await loadSaleNumber(true)
+    const nextSaleNumber = saleNumber.value
+    const nextReservationKey = reservationKey.value
 
     resetTransactionState()
-
-    void loadSaleNumber(true).catch((error) => {
-      console.error('Gagal mengambil nomor transaksi:', error)
-    })
+    saleNumber.value = nextSaleNumber
+    reservationKey.value = nextReservationKey
   }
 
   // =========================================================
@@ -351,24 +428,38 @@ export function usePosSale(options: PosSaleOptions) {
   // =========================================================
 
   async function loadHeldTransactions(): Promise<void> {
-    if (loadingHeldTransactions.value) return
+    if (heldTransactionsRequest) {
+      return heldTransactionsRequest
+    }
 
     loadingHeldTransactions.value = true
+    heldTransactionsError.value = null
 
-    try {
-      const result = await salesService.getSales({
-        page: 1,
-        per_page: 100,
-        status: 'held',
-      })
+    const request = (async () => {
+      try {
+        const result = await salesService.getSales({
+          page: 1,
+          per_page: 100,
+          status: 'held',
+        })
 
-      heldTransactions.value = result.data
-    } catch (error) {
-      // Silent — atau log
-      heldTransactions.value = [] // reset
-    } finally {
-      loadingHeldTransactions.value = false
-    }
+        if (!result || !Array.isArray(result.data)) {
+          throw new Error('Format respons daftar transaksi tertahan tidak valid.')
+        }
+        heldTransactions.value = result.data
+      } catch (error) {
+        heldTransactionsError.value = error instanceof Error
+          ? error.message
+          : 'Gagal memuat transaksi tertahan.'
+        throw error
+      } finally {
+        loadingHeldTransactions.value = false
+        heldTransactionsRequest = null
+      }
+    })()
+
+    heldTransactionsRequest = request
+    return request
   }
 
   // =========================================================
@@ -378,25 +469,57 @@ export function usePosSale(options: PosSaleOptions) {
   async function holdCurrentSale(): Promise<Sale | null> {
     if (options.processing.value) return null
 
-    if (!options.currentSale.value) {
-      await createDraft()
-    }
-
-    if (!options.currentSale.value || options.currentSale.value.status !== 'draft') {
-      throw new Error('Hanya draft aktif yang dapat ditahan.')
+    if (options.cart.value.length === 0 && !options.currentSale.value) {
+      throw new Error('Keranjang kosong. Tidak ada transaksi untuk ditahan.')
     }
 
     options.processing.value = true
 
     try {
-      const heldSale = await salesService.holdSale(options.currentSale.value.id)
+      if (!options.currentSale.value) {
+        await ensureSaleNumber()
+        const payload = buildSalePayload()
+        const createdSale = await salesService.createSale(payload)
+        if (!Number.isSafeInteger(createdSale.id) || createdSale.id <= 0) {
+          throw new Error('Server mengembalikan ID draft tidak valid untuk transaksi tertahan.')
+        }
+        options.currentSale.value = createdSale
+        if (createdSale.status !== 'draft') {
+          throw new Error('Draft tercatat tetapi status respons tidak sesuai. Periksa transaksi sebelum mencoba kembali.')
+        }
+        saleNumber.value = createdSale.sale_number ?? payload.sale_number
+        options.isResumedSale.value = false
+      }
 
-      heldTransactions.value = [heldSale, ...heldTransactions.value.filter((item) => item.id !== heldSale.id)]
+      const activeSale = options.currentSale.value
+
+      if (!activeSale || activeSale.status !== 'draft') {
+        throw new Error('Hanya draft aktif yang dapat ditahan.')
+      }
+
+      let heldSale = await salesService.holdSale(activeSale.id)
+      if (heldSale.status !== 'held') {
+        // Verifikasi ulang agar respons yang tidak lengkap tidak membuat UI
+        // menganggap transaksi tetap draft padahal server sudah menahannya.
+        heldSale = await salesService.getSale(activeSale.id)
+        if (heldSale.status !== 'held') {
+          throw new Error('Server belum mengonfirmasi transaksi berhasil ditahan.')
+        }
+      }
+
+      heldTransactions.value = [
+        heldSale,
+        ...heldTransactions.value.filter((item) => item.id !== heldSale.id),
+      ]
 
       resetTransactionState()
+
+      // Penahanan sudah berhasil. Kegagalan reservasi nomor berikutnya tidak
+      // boleh dilaporkan sebagai kegagalan hold atau menghapus hasil hold.
       void loadSaleNumber(true).catch((error) => {
-        console.error('Gagal mengambil nomor transaksi:', error)
+        console.error('Gagal mengambil nomor transaksi berikutnya:', error)
       })
+
       return heldSale
     } finally {
       options.processing.value = false
@@ -429,14 +552,17 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Transaksi tidak ditemukan dalam daftar transaksi tertahan.')
       }
 
-      const resumedSale = await salesService.resumeSale(id)
-
-      if (resumedSale.status !== 'draft') {
-        throw new Error('Transaksi gagal dilanjutkan.')
+      if (!Array.isArray(detail.items) || detail.items.length === 0) {
+        throw new Error('Detail item transaksi tertahan tidak tersedia. Transaksi belum dilanjutkan.')
       }
 
-      // Pulihkan keranjang.
-      options.cart.value = (detail.items ?? []).map((item: SaleItem): PosCartItem => ({
+      const resumedSaleNumber = detail.sale_number
+      if (!resumedSaleNumber) {
+        throw new Error('Nomor transaksi tidak tersedia pada detail transaksi tertahan.')
+      }
+
+      // Siapkan dan validasi seluruh state lokal sebelum mengubah status di server.
+      const restoredCart = detail.items.map((item: SaleItem): PosCartItem => ({
         product_id: item.product_id,
         unit_id: item.unit_id,
         sku: item.sku ?? '',
@@ -453,6 +579,13 @@ export function usePosSale(options: PosSaleOptions) {
         available_stock: undefined,
         notes: item.notes ?? null,
       }))
+
+      const resumedSale = await salesService.resumeSale(id)
+      if (resumedSale.status !== 'draft') {
+        throw new Error('Transaksi gagal dilanjutkan.')
+      }
+
+      options.cart.value = restoredCart
 
       // Pulihkan pelanggan.
 
@@ -472,11 +605,7 @@ export function usePosSale(options: PosSaleOptions) {
       // Pulihkan catatan.
       options.notes.value = detail.notes ?? ''
 
-      if (!resumedSale.items || !resumedSale.sale_number) {
-        throw new Error('Respons resumeSale tidak lengkap.')
-      }
-
-      saleNumber.value = resumedSale.sale_number
+      saleNumber.value = resumedSale.sale_number || resumedSaleNumber
       // Pulihkan transaksi.
       options.currentSale.value = {
         ...detail,
@@ -538,6 +667,7 @@ export function usePosSale(options: PosSaleOptions) {
 
     heldTransactions,
     loadingHeldTransactions,
+    heldTransactionsError,
     buildSalePayload,
     createDraft,
     postCurrentSale,

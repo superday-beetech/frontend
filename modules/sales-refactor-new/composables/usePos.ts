@@ -313,6 +313,7 @@ export function usePos(options: UsePosOptions) {
 
     heldTransactions,
     loadingHeldTransactions,
+    heldTransactionsError,
 
     createDraft,
     postCurrentSale,
@@ -569,6 +570,7 @@ export function usePos(options: UsePosOptions) {
     // Held transactions
     heldTransactions,
     loadingHeldTransactions,
+    heldTransactionsError,
 
     loadHeldTransactions,
     holdCurrentSale,

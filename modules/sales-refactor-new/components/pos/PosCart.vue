@@ -207,7 +207,7 @@ function isOutOfStock(product: ProductSearchResult): boolean {
           class="relative flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 shadow-sm hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 transition-all dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-rose-950/30"
           :disabled="!items.length || disabled"
           @click="handleClearCart"
-          title="Kosongkan Keranjang (F3)"
+          title="Kosongkan Keranjang"
         >
           <PosIcon name="trash-2" :size="16" />
           <!-- Badge menempel di dalam tombol, bukan keluar -->

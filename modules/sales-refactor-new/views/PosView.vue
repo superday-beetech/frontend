@@ -2,7 +2,7 @@
 import '../styles/pos.css'
 import PosIcon from '../components/pos/PosIcon.vue'
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 
 import CustomerAutocomplete from '../components/pos/posCustomerAutocomplete.vue'
 import PosAdditionalCharges from '../components/pos/PosAdditionalCharges.vue'
@@ -60,6 +60,7 @@ import PosCloseShiftModal from '../components/pos/quick-actions/PosCloseShiftMod
 import ExpenseFormModal from '@/modules/pharmacy/finance/views/ExpenseFormModal.vue'
 import { useModal } from '@/shared/composables/useModal'
 import { useToast } from '@/shared/composables/useToast'
+import { useConfirm } from '@/shared/composables/useConfirm'
 import financeService from '@/modules/pharmacy/finance/services/financeService'
 import type { ExpensePayload } from '@/modules/pharmacy/finance/types/finance'
 import type { Sale } from '../types/sales.ts'
@@ -68,9 +69,27 @@ defineOptions({ name: 'PosView' })
 
 const modalStore = useModal()
 const toast = useToast()
+const { confirm } = useConfirm()
 const showHeldTransactions = ref(false)
 
 type PosShortcut = 'cash-out' | 'promo' | 'price-check' | 'open-shift' | 'close-shift'
+
+function isExpensePayload(value: unknown): value is ExpensePayload {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+
+  const payload = value as Record<string, unknown>
+
+  return (
+    typeof payload.expense_number === 'string' &&
+    typeof payload.expense_date === 'string' &&
+    typeof payload.category === 'string' &&
+    typeof payload.description === 'string' &&
+    typeof payload.amount === 'number' &&
+    Number.isFinite(payload.amount) &&
+    payload.amount > 0 &&
+    typeof payload.payment_method === 'string'
+  )
+}
 
 function openCashOut(): void {
   // Nomor pengeluaran mengikuti pola yang sudah digunakan
@@ -89,7 +108,12 @@ function openCashOut(): void {
       expenseNumber,
     },
     onSelect: async (value: unknown) => {
-      const payload = value as ExpensePayload
+      if (!isExpensePayload(value)) {
+        toast.error('Data pengeluaran tidak lengkap atau tidak valid.')
+        return
+      }
+
+      const payload = value
 
       try {
         await financeService.createExpense(payload)
@@ -254,6 +278,7 @@ const {
   newTransaction,
   heldTransactions,
   loadingHeldTransactions,
+  heldTransactionsError,
   loadHeldTransactions,
   holdCurrentSale,
   resumeHeldTransaction,
@@ -270,17 +295,11 @@ const {
   loadSaleNumber,
 } = usePos({ searchProducts: searchPosProducts })
 
-const { hasUnsavedCart, hasUnsupportedDraftValues, saleStatus, settlementLabel } = usePosTransactionState({
+const { hasUnsavedCart, saleStatus, settlementLabel } = usePosTransactionState({
   cart,
   isDraft,
   isPosted,
-  additionalChargesTotal,
   settlementMode,
-})
-onMounted(() => {
-  void loadSaleNumber().catch((error) => {
-    console.error('Gagal mengambil nomor transaksi:', error)
-  })
 })
 const canCheckout = computed(() => cart.value.length > 0 && isPaymentValid.value && !processing.value)
 const { clockTime, greeting, cartFlash } = usePosDelight(subtotal)
@@ -362,7 +381,7 @@ const { handlePaymentAmount, handleExactPayment, handleResetPayment } = usePosPa
 })
 
 const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransaction, handleRefreshHeld } = usePosTransactionActions({
-  hasUnsupportedDraftValues: () => hasUnsupportedDraftValues.value,
+  isProcessing: () => processing.value,
   isDraft: () => isDraft.value,
   canPostSale: () => canPostSale.value,
   isPaymentValid: () => isPaymentValid.value,
@@ -375,6 +394,14 @@ const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransactio
   resumeHeldTransaction,
   loadHeldTransactions,
   newTransaction,
+  hasUnsavedCart: () => hasUnsavedCart.value,
+  confirmDiscardUnsaved: () => confirm({
+    title: 'Buang transaksi yang belum disimpan?',
+    message: 'Keranjang saat ini belum disimpan ke server. Jika dilanjutkan, seluruh item, pelanggan, diskon, pajak, dan catatan pada keranjang ini akan dibuang.',
+    confirmText: 'Ya, Buang Transaksi',
+    cancelText: 'Kembali',
+    variant: 'danger',
+  }),
   clearMessages,
   setErrorMessage: (text) => {
     errorMessage.value = text
@@ -492,6 +519,7 @@ const { menus, dockItems } = usePosMenus({
   isDraft: () => isDraft.value,
   isPosted: () => isPosted.value,
   isProcessing: () => processing.value,
+  hasCart: () => cart.value.length > 0,
 })
 
 function onDockMove(edge: DockEdge, offset: number): void {
@@ -515,6 +543,7 @@ usePosLifecycle({
   handleKeyboard,
   handleDenominationShortcut,
   loadHeldTransactions,
+  loadSaleNumber,
   showError,
   focusBarcode,
   rememberOrganization,
@@ -528,9 +557,9 @@ function openTransactionModal(): void {
   showTransactionModal.value = true
 }
 
-function handleResumeHeldSale(sale: Sale): void {
-  showHeldTransactions.value = false
-  handleResumeSale(sale)
+async function handleResumeHeldSale(sale: Sale): Promise<void> {
+  const resumed = await handleResumeSale(sale)
+  if (resumed) showHeldTransactions.value = false
 }
 
 async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'): Promise<void> {
@@ -575,14 +604,14 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
       :status="saleStatus"
       :processing="processing"
       :loading-held="loadingHeldTransactions"
-      :can-hold="!isPosted"
-      :can-new="isPosted"
+       :can-hold="cart.length > 0 && !isPosted"
+       :can-new="!processing && !isDraft"
       @back="goToDashboard"
       @new-transaction="handleNewTransaction"
       @hold-transaction="handleHoldSale"
       @refresh="handleRefreshHeld"
       @toggle-sound="togglePosSound"
-      @toggle-shortcuts="shortcutHelp = !shortcutHelp"
+      @toggle-shortcuts="toggleShortcutHelp"
       @action="runAction"
     />
 
@@ -592,8 +621,8 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
       :status="saleStatus"
       :processing="processing"
       :loading-held="loadingHeldTransactions"
-      :can-hold="!isPosted"
-      :can-new="isPosted"
+      :can-hold="cart.length > 0 && !isPosted"
+      :can-new="!processing && !isDraft"
       :sound-enabled="soundEnabled"
       :clock-time="clockTime"
       :greeting="greeting"
@@ -664,7 +693,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
             :items="cart"
             :subtotal="subtotal"
             :disabled="transactionLocked || processing"
-            shortcut="F3"
+            shortcut="Alt+B"
             :keyword="keyword"
             :results="searchResults"
             :sale-number="currentSale?.sale_number ?? saleNumber"
@@ -795,30 +824,6 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
             />
           </div>
         </BaseCard>
-        <!-- TRANSAKSI DITAHAN -->
-        <!-- <BaseCard title="Transaksi Ditahan" icon="clock" class="shadow-sm">
-          <PosHeldTransactions
-            :transactions="heldTransactions"
-            :loading="loadingHeldTransactions"
-            :disabled="processing"
-            @refresh="handleRefreshHeld"
-            @resume="handleResumeSale"
-          />
-        </BaseCard> -->
-        <!-- TRANSAKSI DITAHAN -->
-        <BaseCard class="shadow-sm">
-          <!-- <button type="button" class="flex w-full items-center justify-between text-left" @click="openHeldTransactions"> -->
-          <!-- <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <PosIcon name="clock" :size="14" />
-            Transaksi Ditahan
-          </span> -->
-
-          <!-- <PosIcon name="chevron-right" :size="14" /> -->
-
-          <!-- </button> -->
-
-          <!-- <p class="mt-1 text-[11px] text-slate-500">Lihat dan lanjutkan transaksi yang ditahan.</p> -->
-        </BaseCard>
       </section>
 
       <!-- =============================================== -->
@@ -894,7 +899,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
               <template v-else>
                 <PosIcon name="credit-card" :size="20" />
                 <span class="text-base font-extrabold tracking-wide">BAYAR</span>
-                <span class="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold">F12</span>
+                <span class="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold">Alt+R</span>
               </template>
             </button>
 
@@ -969,6 +974,7 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
         <PosHeldTransactions
           :transactions="heldTransactions"
           :loading="loadingHeldTransactions"
+          :error="heldTransactionsError"
           :disabled="processing"
           @refresh="handleRefreshHeld"
           @resume="handleResumeHeldSale"

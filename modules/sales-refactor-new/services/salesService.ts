@@ -32,8 +32,9 @@ export const salesService = {
     return apiPost<Sale>(`${BASE_URL}/checkout`, { ...payload, payment }, { headers: { 'Idempotency-Key': key } })
   },
 
-  postSale(id: number, payload: PostSalePayload): Promise<Sale> {
-    return apiPost<Sale>(`${BASE_URL}/post/${id}`, payload, { headers: { 'Idempotency-Key': generateIdempotencyKey() } })
+  postSale(id: number, payload: PostSalePayload, idempotencyKey?: string): Promise<Sale> {
+    const key = idempotencyKey ?? generateIdempotencyKey()
+    return apiPost<Sale>(`${BASE_URL}/post/${id}`, payload, { headers: { 'Idempotency-Key': key } })
   },
 
   holdSale(id: number): Promise<Sale> {

@@ -4,7 +4,6 @@ import type { AdjustTab } from './usePosAdjustTabs'
 
 interface UsePosKeyboardOptions {
   hostIsOpen: () => boolean
-
   isProcessing: () => boolean
   isPosted: () => boolean
   getSettlementMode: () => SettlementMode
@@ -36,24 +35,25 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
+function isAltShortcut(event: KeyboardEvent): boolean {
+  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+}
+
 export function usePosKeyboard(options: UsePosKeyboardOptions) {
   function handleDenominationShortcut(event: KeyboardEvent): void {
-    if (options.hostIsOpen()) return
-
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return
-    }
+    if (options.hostIsOpen() || isTypingTarget(event.target) || !isAltShortcut(event)) return
 
     const match = /^(?:Digit|Numpad)([0-8])$/.exec(event.code)
-
     if (!match) return
 
     if (options.isProcessing() || options.isPosted() || options.getSettlementMode() === 'receivable') {
       return
     }
-    event.preventDefault()
 
     if ((options.getPaymentMethod() ?? 'cash') !== 'cash') return
+
+    event.preventDefault()
+    event.stopPropagation()
 
     const digit = Number(match[1])
 
@@ -67,84 +67,72 @@ export function usePosKeyboard(options: UsePosKeyboardOptions) {
   }
 
   function handleKeyboard(event: KeyboardEvent): void {
-    // Shortcut yang harus tetap aktif saat fokus berada di input
-    if (event.key === 'F1') {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      options.focusBarcode()
-      return
-    }
-
-    if (event.key === 'F12') {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      void options.handleF12()
-      return
-    }
-
-    if (event.key === 'F5') {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      void options.handleNewTransaction()
-      return
-    }
-
     if (options.hostIsOpen()) return
 
-    // Function key tetap aktif meskipun sedang mengetik
-    if (event.ctrlKey || event.altKey || event.metaKey) {
+    // Escape hanya untuk menutup bantuan; aksi operasional wajib memakai Alt.
+    if (event.key === 'Escape') {
+      options.setShortcutHelp(false)
       return
     }
 
-    switch (event.key) {
-      case 'Escape':
-        options.setShortcutHelp(false)
+    if (!isAltShortcut(event) || isTypingTarget(event.target)) return
+
+    const key = event.key.toLowerCase()
+
+    switch (key) {
+      case 'b':
+        event.preventDefault()
+        options.focusBarcode()
         break
 
-      case 'F2':
+      case 'u':
         event.preventDefault()
         options.focusCustomer()
         break
 
-      case 'F3':
+      case 'k':
         event.preventDefault()
         options.focusCart()
         break
 
-      case 'F4':
+      case 'd':
         event.preventDefault()
         void options.openAdjustTab('discount')
         break
 
-      case 'F6':
-      case 'F7':
+      case 'm':
         event.preventDefault()
         options.focusPayment()
         break
 
-      case 'F8':
+      case 'v':
         event.preventDefault()
         options.focusPaymentAmount()
         break
 
-      case 'F9':
+      case 'e':
         event.preventDefault()
         options.handleExactPayment()
         break
 
-      case 'F10':
+      case 'h':
         event.preventDefault()
         void options.handleHoldSale()
         break
 
-      /* case 'F11':
+      case 'n':
         event.preventDefault()
         void options.handleNewTransaction()
-        break */
+        break
 
-      default:
-        // Shortcut karakter biasa tidak aktif ketika sedang mengetik
-        if (isTypingTarget(event.target)) return
+      case 'r':
+        event.preventDefault()
+        void options.handleF12()
+        break
+
+      case '/':
+        event.preventDefault()
+        options.setShortcutHelp(true)
         break
     }
   }

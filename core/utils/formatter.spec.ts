@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatDate, formatIDR, formatNumber } from './formatter'
 
 // Intl menyisipkan spasi tak-putus (U+00A0) pada format mata uang; normalkan agar assert stabil.
-const norm = (s: string) => s.replace(/ /g, ' ')
+const norm = (s: string) => s.replace(/\u00A0/g, ' ')
 
 describe('formatIDR', () => {
   it('memformat rupiah tanpa desimal', () => {

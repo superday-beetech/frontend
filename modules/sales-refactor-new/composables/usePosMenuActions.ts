@@ -1,7 +1,6 @@
 import type { AdjustTab } from './usePosAdjustTabs'
 import type { DockEdge } from './usePosDock'
 
-// type DockEdge = "left" | "right" | "top" | "bottom";
 
 export interface UsePosMenuActionsOptions {
   //   isDraft: () => boolean;
@@ -147,13 +146,17 @@ export function usePosMenuActions(options: UsePosMenuActionsOptions) {
 
       default:
         if (id.startsWith('dock-edge-')) {
-          const edge = id.slice('dock-edge-'.length) as DockEdge
-          options.moveDock(edge, 50)
+          const edge = id.slice('dock-edge-'.length)
+          if (edge === 'left' || edge === 'right' || edge === 'top' || edge === 'bottom') {
+            options.moveDock(edge, 50)
+          }
         }
         // ⬅️ TAMBAHKAN BLOK INI
         else if (id.startsWith('dock-corner-')) {
-          const corner = id.replace('dock-corner-', '') as any
-          options.moveDockCorner(corner)
+          const corner = id.slice('dock-corner-'.length)
+          if (corner === 'top-left' || corner === 'top-right' || corner === 'bottom-left' || corner === 'bottom-right') {
+            options.moveDockCorner(corner)
+          }
         } else if (id.startsWith('page-')) {
           options.openPage(id)
         } else if (id.startsWith('url:')) {
