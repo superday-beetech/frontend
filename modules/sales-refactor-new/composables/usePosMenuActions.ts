@@ -1,8 +1,6 @@
 import type { AdjustTab } from './usePosAdjustTabs'
 import type { DockEdge } from './usePosDock'
 
-const DOCK_EDGES: readonly DockEdge[] = ['left', 'right', 'top', 'bottom']
-const DOCK_CORNERS: readonly DockCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 export interface UsePosMenuActionsOptions {
   //   isDraft: () => boolean;
@@ -148,8 +146,10 @@ export function usePosMenuActions(options: UsePosMenuActionsOptions) {
 
       default:
         if (id.startsWith('dock-edge-')) {
-          const edge = id.slice('dock-edge-'.length) as DockEdge
-          options.moveDock(edge, 50)
+          const edge = id.slice('dock-edge-'.length)
+          if (edge === 'left' || edge === 'right' || edge === 'top' || edge === 'bottom') {
+            options.moveDock(edge, 50)
+          }
         }
         // ⬅️ TAMBAHKAN BLOK INI
         else if (id.startsWith('dock-corner-')) {
