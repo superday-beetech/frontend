@@ -120,6 +120,8 @@ export function usePosSale(options: PosSaleOptions) {
   // BUILD SALE PAYLOAD
   // =========================================================
   let reservationRequestId = 0
+  let checkoutIdempotencyKey: string | null = null
+  let postIdempotencyKey: string | null = null
 
   async function loadSaleNumber(forceNew = false): Promise<void> {
     const requestId = ++reservationRequestId
@@ -166,7 +168,22 @@ export function usePosSale(options: PosSaleOptions) {
     }
   }
 
+  async function ensureSaleNumber(): Promise<void> {
+    if (saleNumber.value.trim() && reservationKey.value.trim()) return
+    if (loadingSaleNumber.value) {
+      throw new Error('Nomor transaksi sedang disiapkan. Tunggu sebentar lalu coba kembali.')
+    }
+    await loadSaleNumber(true)
+    if (!saleNumber.value.trim() || !reservationKey.value.trim()) {
+      throw new Error('Nomor transaksi belum berhasil disiapkan. Coba kembali.')
+    }
+  }
+
   function buildSalePayload(): CreateSalePayload {
+    if (!saleNumber.value.trim() || !reservationKey.value.trim()) {
+      throw new Error('Nomor transaksi belum tersedia. Muat ulang nomor transaksi sebelum melanjutkan.')
+    }
+
     if (options.cart.value.length === 0) {
       throw new Error('Keranjang masih kosong.')
     }
@@ -238,6 +255,7 @@ export function usePosSale(options: PosSaleOptions) {
     options.processing.value = true
 
     try {
+      await ensureSaleNumber()
       const payload = buildSalePayload()
 
       options.currentSale.value = await salesService.createSale(payload)
@@ -275,7 +293,9 @@ export function usePosSale(options: PosSaleOptions) {
     try {
       const paymentData = options.payment.buildPaymentData()
 
-      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData)
+      postIdempotencyKey ??= uuidv4()
+      options.currentSale.value = await salesService.postSale(options.currentSale.value.id, paymentData, postIdempotencyKey)
+      postIdempotencyKey = null
 
       options.isResumedSale.value = false
 
@@ -299,9 +319,12 @@ export function usePosSale(options: PosSaleOptions) {
     options.processing.value = true
 
     try {
+      await ensureSaleNumber()
       const payload = buildSalePayload()
       const paymentData = options.payment.buildPaymentData()
-      const sale = await salesService.checkout(payload, paymentData, uuidv4())
+      checkoutIdempotencyKey ??= uuidv4()
+      const sale = await salesService.checkout(payload, paymentData, checkoutIdempotencyKey)
+      checkoutIdempotencyKey = null
       saleNumber.value = sale.sale_number ?? payload.sale_number
       options.currentSale.value = sale
 
@@ -410,6 +433,7 @@ export function usePosSale(options: PosSaleOptions) {
 
     try {
       if (!options.currentSale.value) {
+        await ensureSaleNumber()
         const payload = buildSalePayload()
         options.currentSale.value = await salesService.createSale(payload)
         saleNumber.value = options.currentSale.value.sale_number ?? payload.sale_number
