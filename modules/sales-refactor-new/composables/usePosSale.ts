@@ -472,8 +472,9 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Transaksi gagal dilanjutkan.')
       }
 
-      if (!Array.isArray(resumedSale.items) || !resumedSale.sale_number) {
-        throw new Error('Respons resumeSale tidak lengkap. Muat ulang transaksi tertahan sebelum mencoba kembali.')
+      const resumedSaleNumber = resumedSale.sale_number || detail.sale_number
+      if (!resumedSaleNumber) {
+        throw new Error('Nomor transaksi tidak tersedia pada detail transaksi tertahan.')
       }
 
       // Pulihkan keranjang hanya setelah respons backend tervalidasi.
@@ -513,7 +514,7 @@ export function usePosSale(options: PosSaleOptions) {
       // Pulihkan catatan.
       options.notes.value = detail.notes ?? ''
 
-      saleNumber.value = resumedSale.sale_number
+      saleNumber.value = resumedSaleNumber
       // Pulihkan transaksi.
       options.currentSale.value = {
         ...detail,
