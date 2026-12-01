@@ -5,6 +5,7 @@ interface HeldSale {
 
 interface UsePosTransactionActionsOptions {
   hasUnsupportedDraftValues: () => boolean
+  isProcessing: () => boolean
   canPostSale: () => boolean
   isPaymentValid: () => boolean
   isPosted: () => boolean
@@ -31,7 +32,10 @@ interface UsePosTransactionActionsOptions {
 }
 
 export function usePosTransactionActions(options: UsePosTransactionActionsOptions) {
+  let newTransactionPending = false
   async function handleCreateDraft(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     options.clearMessages()
 
     try {
@@ -46,6 +50,8 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handlePostSale(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     options.clearMessages()
 
     if (options.hasUnsupportedDraftValues()) {
@@ -75,6 +81,8 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handleCheckout(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     options.clearMessages()
 
     if (options.hasUnsupportedDraftValues()) {
@@ -104,6 +112,8 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handleCancelDraft(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     if (!options.isDraft()) return false
 
     options.clearMessages()
@@ -120,6 +130,8 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handleHoldSale(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     if (options.isPosted()) return false
 
     options.clearMessages()
@@ -151,6 +163,8 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handleResumeSale(sale: HeldSale): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     options.clearMessages()
 
     try {
@@ -164,6 +178,10 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
   }
 
   async function handleNewTransaction(): Promise<boolean> {
+    if (options.isProcessing() || newTransactionPending) return false
+
+    newTransactionPending = true
+
     try {
       const discardUnsaved = options.hasUnsavedCart()
 
@@ -179,10 +197,14 @@ export function usePosTransactionActions(options: UsePosTransactionActionsOption
     } catch (error) {
       options.showError(error)
       return false
+    } finally {
+      newTransactionPending = false
     }
   }
 
   async function handleRefreshHeld(): Promise<boolean> {
+    if (options.isProcessing()) return false
+
     try {
       await options.loadHeldTransactions()
       return true
