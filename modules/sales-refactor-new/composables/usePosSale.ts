@@ -443,6 +443,9 @@ export function usePosSale(options: PosSaleOptions) {
           status: 'held',
         })
 
+        if (!result || !Array.isArray(result.data)) {
+          throw new Error('Format respons daftar transaksi tertahan tidak valid.')
+        }
         heldTransactions.value = result.data
       } catch (error) {
         heldTransactionsError.value = error instanceof Error
@@ -494,9 +497,14 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Hanya draft aktif yang dapat ditahan.')
       }
 
-      const heldSale = await salesService.holdSale(activeSale.id)
+      let heldSale = await salesService.holdSale(activeSale.id)
       if (heldSale.status !== 'held') {
-        throw new Error('Server belum mengonfirmasi transaksi berhasil ditahan.')
+        // Verifikasi ulang agar respons yang tidak lengkap tidak membuat UI
+        // menganggap transaksi tetap draft padahal server sudah menahannya.
+        heldSale = await salesService.getSale(activeSale.id)
+        if (heldSale.status !== 'held') {
+          throw new Error('Server belum mengonfirmasi transaksi berhasil ditahan.')
+        }
       }
 
       heldTransactions.value = [
