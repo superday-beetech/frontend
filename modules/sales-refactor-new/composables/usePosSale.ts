@@ -462,13 +462,21 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Transaksi tidak ditemukan dalam daftar transaksi tertahan.')
       }
 
+      if (!Array.isArray(detail.items) || detail.items.length === 0) {
+        throw new Error('Detail item transaksi tertahan tidak tersedia. Transaksi belum dilanjutkan.')
+      }
+
       const resumedSale = await salesService.resumeSale(id)
 
       if (resumedSale.status !== 'draft') {
         throw new Error('Transaksi gagal dilanjutkan.')
       }
 
-      // Pulihkan keranjang.
+      if (!Array.isArray(resumedSale.items) || !resumedSale.sale_number) {
+        throw new Error('Respons resumeSale tidak lengkap. Muat ulang transaksi tertahan sebelum mencoba kembali.')
+      }
+
+      // Pulihkan keranjang hanya setelah respons backend tervalidasi.
       options.cart.value = (detail.items ?? []).map((item: SaleItem): PosCartItem => ({
         product_id: item.product_id,
         unit_id: item.unit_id,
@@ -504,10 +512,6 @@ export function usePosSale(options: PosSaleOptions) {
 
       // Pulihkan catatan.
       options.notes.value = detail.notes ?? ''
-
-      if (!resumedSale.items || !resumedSale.sale_number) {
-        throw new Error('Respons resumeSale tidak lengkap.')
-      }
 
       saleNumber.value = resumedSale.sale_number
       // Pulihkan transaksi.
