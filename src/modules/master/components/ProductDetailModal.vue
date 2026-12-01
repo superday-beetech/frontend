@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Package, Image as ImageIcon, Info, Boxes } from 'lucide-vue-next'
 
 import productService, { type Product, type ProductAttributes } from '../services/productService'
@@ -17,6 +17,7 @@ const activeTab = ref<'product' | 'attributes'>('product')
 const attrs = ref<ProductAttributes>({})
 const attrsLoading = ref(false)
 
+let attributesRequestVersion = 0
 function formatCurrency(value: number | string): string {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -96,29 +97,55 @@ function severityClass(sev: string | null): string {
 }
 
 async function loadAttributes(): Promise<void> {
-  attrsLoading.value = true
-  try {
-    const res = await productService.getAttributes(props.product.id)
-    if (res.error || !res.data) {
-      attrs.value = {}
-      return
-    }
-    attrs.value = res.data
-  } catch {
-    attrs.value = {}
-  } finally {
+  const productId = Number(props.product?.id)
+  const requestVersion = ++attributesRequestVersion
+
+  attrs.value = {}
+
+  if (!Number.isInteger(productId) || productId <= 0) {
     attrsLoading.value = false
+    return
+  }
+
+  attrsLoading.value = true
+
+  const isCurrentRequest = (): boolean => requestVersion === attributesRequestVersion && Number(props.product?.id) === productId
+
+  try {
+    const response = await productService.getAttributes(productId)
+
+    if (!isCurrentRequest()) return
+
+    if (response.error || !response.data) {
+      throw new Error(response.message || 'Gagal memuat atribut produk.')
+    }
+
+    attrs.value = response.data
+  } catch (error: unknown) {
+    if (!isCurrentRequest()) return
+
+    attrs.value = {}
+
+    console.error('[ProductDetailModal] Gagal memuat atribut produk:', error)
+  } finally {
+    if (isCurrentRequest()) {
+      attrsLoading.value = false
+    }
   }
 }
 
 watch(
-  () => props.product,
-  async (product) => {
+  () => props.product?.id,
+  () => {
     activeTab.value = 'product'
-    if (product?.id) await loadAttributes()
+    void loadAttributes()
   },
   { immediate: true }
 )
+
+onBeforeUnmount(() => {
+  attributesRequestVersion++
+})
 
 const labelClass = 'mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400'
 const valueClass = 'text-sm text-slate-800 dark:text-slate-100'
