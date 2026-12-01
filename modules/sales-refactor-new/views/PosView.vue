@@ -74,6 +74,23 @@ const showHeldTransactions = ref(false)
 
 type PosShortcut = 'cash-out' | 'promo' | 'price-check' | 'open-shift' | 'close-shift'
 
+function isExpensePayload(value: unknown): value is ExpensePayload {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+
+  const payload = value as Record<string, unknown>
+
+  return (
+    typeof payload.expense_number === 'string' &&
+    typeof payload.expense_date === 'string' &&
+    typeof payload.category === 'string' &&
+    typeof payload.description === 'string' &&
+    typeof payload.amount === 'number' &&
+    Number.isFinite(payload.amount) &&
+    payload.amount > 0 &&
+    typeof payload.payment_method === 'string'
+  )
+}
+
 function openCashOut(): void {
   // Nomor pengeluaran mengikuti pola yang sudah digunakan
   // pada modul Finance. Backend tetap menjadi sumber pencatatan.
@@ -91,7 +108,12 @@ function openCashOut(): void {
       expenseNumber,
     },
     onSelect: async (value: unknown) => {
-      const payload = value as ExpensePayload
+      if (!isExpensePayload(value)) {
+        toast.error('Data pengeluaran tidak lengkap atau tidak valid.')
+        return
+      }
+
+      const payload = value
 
       try {
         await financeService.createExpense(payload)
@@ -801,30 +823,6 @@ async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'
               @remove="removeCharge"
             />
           </div>
-        </BaseCard>
-        <!-- TRANSAKSI DITAHAN -->
-        <!-- <BaseCard title="Transaksi Ditahan" icon="clock" class="shadow-sm">
-          <PosHeldTransactions
-            :transactions="heldTransactions"
-            :loading="loadingHeldTransactions"
-            :disabled="processing"
-            @refresh="handleRefreshHeld"
-            @resume="handleResumeSale"
-          />
-        </BaseCard> -->
-        <!-- TRANSAKSI DITAHAN -->
-        <BaseCard class="shadow-sm">
-          <!-- <button type="button" class="flex w-full items-center justify-between text-left" @click="openHeldTransactions"> -->
-          <!-- <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <PosIcon name="clock" :size="14" />
-            Transaksi Ditahan
-          </span> -->
-
-          <!-- <PosIcon name="chevron-right" :size="14" /> -->
-
-          <!-- </button> -->
-
-          <!-- <p class="mt-1 text-[11px] text-slate-500">Lihat dan lanjutkan transaksi yang ditahan.</p> -->
         </BaseCard>
       </section>
 
