@@ -1,5 +1,5 @@
 import type { AdjustTab } from './usePosAdjustTabs'
-import type { DockCorner, DockEdge } from './usePosDock'
+import type { DockEdge } from './usePosDock'
 
 const DOCK_EDGES: readonly DockEdge[] = ['left', 'right', 'top', 'bottom']
 const DOCK_CORNERS: readonly DockCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
