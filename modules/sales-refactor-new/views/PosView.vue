@@ -277,7 +277,6 @@ const { hasUnsavedCart, saleStatus, settlementLabel } = usePosTransactionState({
   cart,
   isDraft,
   isPosted,
-  additionalChargesTotal,
   settlementMode,
 })
 const canCheckout = computed(() => cart.value.length > 0 && isPaymentValid.value && !processing.value)
