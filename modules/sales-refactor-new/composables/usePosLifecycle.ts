@@ -5,6 +5,7 @@ interface UsePosLifecycleOptions {
   handleDenominationShortcut: (event: KeyboardEvent) => void
 
   loadHeldTransactions: () => Promise<unknown>
+  loadSaleNumber: () => Promise<unknown>
   showError: (error: unknown) => void
   focusBarcode: () => void
 
@@ -47,6 +48,7 @@ export function usePosLifecycle(options: UsePosLifecycleOptions) {
     options.focusBarcode()
 
     void loadHeld()
+    void options.loadSaleNumber().catch(options.showError)
   })
 
   onBeforeUnmount(() => {
