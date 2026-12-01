@@ -131,7 +131,7 @@ function setDenomination(value: number): void {
           <kbd
             class="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
           >
-            F8
+            Alt+V
           </kbd>
         </div>
 
