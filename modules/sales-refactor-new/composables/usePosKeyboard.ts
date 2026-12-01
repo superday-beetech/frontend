@@ -41,7 +41,7 @@ function isAltShortcut(event: KeyboardEvent): boolean {
 
 export function usePosKeyboard(options: UsePosKeyboardOptions) {
   function handleDenominationShortcut(event: KeyboardEvent): void {
-    if (options.hostIsOpen() || !isAltShortcut(event)) return
+    if (options.hostIsOpen() || isTypingTarget(event.target) || !isAltShortcut(event)) return
 
     const match = /^(?:Digit|Numpad)([0-8])$/.exec(event.code)
     if (!match) return
