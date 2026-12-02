@@ -688,10 +688,11 @@ export function usePosSale(options: PosSaleOptions) {
   function clearTransactionState(resetOptions?: { preserveSaleNumber?: boolean }): void {
     options.cart.value = []
     options.selectedCustomerId.value = null
-    options.notes.value = ''
 
+    // Lepaskan draft tersimpan sebelum mengosongkan field yang kini terkunci.
     options.currentSale.value = null
     options.isResumedSale.value = false
+    options.notes.value = ''
 
     if (!resetOptions?.preserveSaleNumber) {
       saleNumber.value = ''
