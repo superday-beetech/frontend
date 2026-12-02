@@ -115,6 +115,11 @@ export function usePos(options: UsePosOptions) {
   // EDITABILITY GUARD
   // =========================================================
 
+  /**
+   * Pembayaran boleh diedit pada draft yang sudah tersimpan.
+   * Keranjang dan penyesuaian harga tidak boleh diedit karena backend
+   * belum menyediakan endpoint sinkronisasi perubahan draft.
+   */
   function ensureEditable(): void {
     if (processing.value) {
       throw new Error('Transaksi sedang diproses.')
@@ -125,12 +130,22 @@ export function usePos(options: UsePosOptions) {
     }
   }
 
+  function ensureDraftMutable(): void {
+    ensureEditable()
+
+    if (currentSale.value) {
+      throw new Error(
+        'Item dan penyesuaian harga draft tersimpan tidak dapat diubah karena server belum menyediakan endpoint pembaruan draft.'
+      )
+    }
+  }
+
   // =========================================================
   // CART COMPOSABLE
   // =========================================================
 
   const cartState = usePosCart({
-    ensureEditable,
+    ensureEditable: ensureDraftMutable,
   })
 
   const {
@@ -152,6 +167,7 @@ export function usePos(options: UsePosOptions) {
 
   const adjustments = usePosAdjustments({
     taxRate: options.taxRate,
+    ensureEditable: ensureDraftMutable,
   })
 
   const {
