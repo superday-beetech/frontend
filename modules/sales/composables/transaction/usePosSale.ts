@@ -114,6 +114,130 @@ function requireSale(sale: Sale | null | undefined, message: string): Sale {
   return sale
 }
 
+/**
+ * Item API -> cart POS.
+ * Backend detail menyediakan unit_name, tetapi belum menyediakan faktor konversi
+ * dan stok terkini. Kedua nilai tersebut sengaja tidak direkayasa di frontend.
+ */
+function mapSaleItemToCartItem(item: SaleItem): PosCartItem {
+  const productId = Number(item.product_id)
+  const unitId = Number(item.unit_id)
+  const quantity = toNumber(item.quantity)
+  const unitPrice = toNumber(item.unit_price)
+  const discount = toNumber(item.discount_amount)
+
+  if (
+    !Number.isSafeInteger(productId) || productId <= 0 ||
+    !Number.isSafeInteger(unitId) || unitId <= 0 ||
+    !Number.isFinite(quantity) || quantity <= 0 ||
+    !Number.isFinite(unitPrice) || unitPrice < 0 ||
+    !Number.isFinite(discount) || discount < 0 ||
+    discount > roundMoney(quantity * unitPrice)
+  ) {
+    throw new Error('Ada item transaksi dengan data tidak valid.')
+  }
+
+  return {
+    product_id: productId,
+    unit_id: unitId,
+    sku: item.sku ?? '',
+    barcode: item.barcode ?? null,
+    product_name: item.product_name?.trim() || 'Produk',
+    unit_name: item.unit_name,
+    quantity,
+    unit_price: unitPrice,
+    discount_amount: discount,
+    discount_mode: 'amount',
+    discount_value: discount,
+    available_stock: undefined,
+    unit_conversion_factor: undefined,
+    notes: item.notes ?? null,
+    batch_id: item.batch_id ?? null,
+    batch_number: item.batch_number ?? null,
+    expired_at: item.expired_at ?? null,
+  }
+}
+
+const ADDITIONAL_CHARGE_TYPES = new Set([
+  'donation',
+  'shipping',
+  'packaging',
+  'service',
+  'other',
+])
+
+function mapSaleAdditionalCharges(sale: Sale): PosAdditionalCharge[] {
+  const charges = sale.additional_charges ?? []
+
+  if (!Array.isArray(charges)) {
+    throw new Error('Data biaya tambahan transaksi tidak valid.')
+  }
+
+  return charges.map((charge) => {
+    const amount = toNumber(charge.amount)
+    const type = charge.type
+
+    if (
+      !ADDITIONAL_CHARGE_TYPES.has(type) ||
+      typeof charge.label !== 'string' ||
+      !charge.label.trim() ||
+      !Number.isFinite(amount) ||
+      amount < 0
+    ) {
+      throw new Error('Ada biaya tambahan transaksi dengan data tidak valid.')
+    }
+
+    return {
+      id: String(charge.id),
+      type,
+      label: charge.label.trim(),
+      description: charge.description ?? '',
+      amount: roundMoney(amount),
+    }
+  })
+}
+
+const postKeyMemory = new Map<string, string>()
+
+function readPostIdempotencyKey(saleId: number): string {
+  const storageKey = `acn:pos:post:${saleId}`
+
+  try {
+    const stored = localStorage.getItem(storageKey)
+    if (stored) {
+      postKeyMemory.set(storageKey, stored)
+      return stored
+    }
+  } catch {
+    // Fallback memory.
+  }
+
+  const existing = postKeyMemory.get(storageKey)
+  if (existing) return existing
+
+  const key = uuidv4()
+  postKeyMemory.set(storageKey, key)
+
+  try {
+    localStorage.setItem(storageKey, key)
+  } catch {
+    // Memory fallback only.
+  }
+
+  return key
+}
+
+function clearPostIdempotencyKey(saleId: number): void {
+  const storageKey = `acn:pos:post:${saleId}`
+  postKeyMemory.delete(storageKey)
+
+  try {
+    localStorage.removeItem(storageKey)
+  } catch {
+    // Memory already cleared.
+  }
+}
+
 // =============================================================
 // COMPOSABLE
 // =============================================================
@@ -385,13 +509,32 @@ export function usePosSale(options: PosSaleOptions) {
 
     try {
       const paymentData = options.payment.buildPaymentData()
+      const idempotencyKey = readPostIdempotencyKey(current.id)
 
-      const posted = requireSale(
-        await salesService.postSale(current.id, paymentData),
-        'Respons posting transaksi tidak valid. Periksa status transaksi di server.'
-      )
+      let posted: Sale | null = null
 
-      if (Number(posted.id) !== Number(current.id)) {
+      try {
+        posted = requireSale(
+          await salesService.postSale(current.id, paymentData, idempotencyKey),
+          'Respons posting transaksi tidak valid. Periksa status transaksi di server.'
+        )
+      } catch (requestError) {
+        // Request dapat timeout setelah server berhasil commit.
+        // Baca status aktual sebelum mengizinkan pengguna mencoba lagi.
+        try {
+          const latest = await salesService.getSale(current.id)
+
+          if (Number(latest.id) === Number(current.id) && latest.status === 'posted') {
+            posted = latest
+          } else {
+            throw requestError
+          }
+        } catch {
+          throw requestError
+        }
+      }
+
+      if (!posted || Number(posted.id) !== Number(current.id)) {
         throw new Error('ID transaksi pada respons posting tidak sesuai.')
       }
 
@@ -399,6 +542,7 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Server belum mengonfirmasi transaksi berstatus posted.')
       }
 
+      clearPostIdempotencyKey(current.id)
       options.currentSale.value = posted
       options.isResumedSale.value = false
 
@@ -674,43 +818,8 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Detail item transaksi tertahan tidak tersedia.')
       }
 
-      // Validasi seluruh item sebelum mengubah state.
-      const resumedItems = detail.items.map((item: SaleItem): PosCartItem => {
-        const quantity = toNumber(item.quantity)
-        const unitPrice = toNumber(item.unit_price)
-        const discount = toNumber(item.discount_amount)
-
-        if (
-          !Number.isFinite(quantity) ||
-          quantity <= 0 ||
-          !Number.isFinite(unitPrice) ||
-          unitPrice < 0 ||
-          !Number.isFinite(discount) ||
-          discount < 0
-        ) {
-          throw new Error('Ada item transaksi tertahan dengan data tidak valid.')
-        }
-
-        return {
-          product_id: item.product_id,
-          unit_id: item.unit_id,
-
-          sku: item.sku ?? '',
-          barcode: item.barcode ?? null,
-          product_name: item.product_name ?? 'Produk',
-          unit_name: undefined,
-
-          quantity,
-          unit_price: unitPrice,
-
-          discount_amount: discount,
-          discount_mode: 'amount',
-          discount_value: discount,
-
-          available_stock: undefined,
-          notes: item.notes ?? null,
-        }
-      })
+      // Validasi item dari detail menggunakan satu mapper yang sama.
+      const detailItems = detail.items.map(mapSaleItemToCartItem)
 
       const resumed = requireSale(
         await salesService.resumeSale(id),
@@ -721,55 +830,48 @@ export function usePosSale(options: PosSaleOptions) {
         throw new Error('Server belum mengonfirmasi transaksi berstatus draft.')
       }
 
-      const saleItems = Array.isArray(resumed.items) && resumed.items.length > 0 ? resumed.items : detail.items
+      const saleItems = Array.isArray(resumed.items) && resumed.items.length > 0
+        ? resumed.items
+        : detail.items
 
       if (!Array.isArray(saleItems) || saleItems.length === 0) {
         throw new Error('Item transaksi tidak tersedia setelah resume.')
       }
 
-      const finalItems =
-        saleItems === detail.items
-          ? resumedItems
-          : saleItems.map((item: SaleItem): PosCartItem => ({
-              product_id: item.product_id,
-              unit_id: item.unit_id,
-              sku: item.sku ?? '',
-              barcode: item.barcode ?? null,
-              product_name: item.product_name ?? 'Produk',
-              unit_name: undefined,
-              quantity: toNumber(item.quantity),
-              unit_price: toNumber(item.unit_price),
-              discount_amount: toNumber(item.discount_amount),
-              discount_mode: 'amount',
-              discount_value: toNumber(item.discount_amount),
-              available_stock: undefined,
-              notes: item.notes ?? null,
-            }))
+      // Response resume juga wajib melewati validasi identik.
+      const finalItems = saleItems === detail.items
+        ? detailItems
+        : saleItems.map(mapSaleItemToCartItem)
 
       const finalSale: Sale = {
         ...detail,
         ...resumed,
         status: 'draft',
         items: saleItems,
+        additional_charges: resumed.additional_charges ?? detail.additional_charges ?? [],
       }
 
       if (!finalSale.sale_number) {
         throw new Error('Nomor transaksi tidak tersedia setelah resume.')
       }
 
+      const restoredCharges = mapSaleAdditionalCharges(finalSale)
+
       // Seluruh validasi selesai. Baru mutasikan state lokal.
       options.cart.value = finalItems
-
       options.selectedCustomerId.value = detail.customer_id ?? null
 
       options.resetPaymentFields()
       options.resetAdjustments()
+      options.additionalCharges.value = restoredCharges
 
+      // API hanya menyimpan nominal akhir, bukan mode/persentase input.
+      // Gunakan mode nominal agar total resume sama dengan total server.
       options.transactionDiscountMode.value = 'amount'
-      options.transactionDiscountValue.value = toNumber(detail.discount_amount)
+      options.transactionDiscountValue.value = toNumber(finalSale.discount_amount)
 
       options.taxMode.value = 'amount'
-      options.taxValue.value = toNumber(detail.tax_amount)
+      options.taxValue.value = toNumber(finalSale.tax_amount)
 
       options.notes.value = detail.notes ?? ''
 
