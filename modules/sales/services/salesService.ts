@@ -1,6 +1,4 @@
 import { apiGet, apiPost } from '@/core/api/request'
-import { v4 as uuidv4 } from 'uuid'
-
 import type { CreateSalePayload, PostSalePayload, Sale, SalesListResponse } from '../types/sales'
 
 // =============================================================
@@ -28,14 +26,6 @@ export interface SaleNumberReservationResponse {
 }
 
 // =============================================================
-// IDEMPOTENCY
-// =============================================================
-
-function generateIdempotencyKey(): string {
-  return uuidv4()
-}
-
-// =============================================================
 // SERVICE
 // =============================================================
 
@@ -58,7 +48,7 @@ export const salesService = {
   },
 
   // CHECKOUT
-  checkout(payload: CreateSalePayload, payment: PostSalePayload, idempotencyKey?: string): Promise<Sale> {
+  checkout(payload: CreateSalePayload, payment: PostSalePayload, idempotencyKey: string): Promise<Sale> {
     return apiPost<Sale>(
       `${BASE_URL}/checkout`,
       {
@@ -67,17 +57,17 @@ export const salesService = {
       },
       {
         headers: {
-          'Idempotency-Key': idempotencyKey ?? generateIdempotencyKey(),
+          'Idempotency-Key': idempotencyKey,
         },
       }
     )
   },
 
   // POST DRAFT
-  postSale(id: number, payload: PostSalePayload, idempotencyKey?: string): Promise<Sale> {
+  postSale(id: number, payload: PostSalePayload, idempotencyKey: string): Promise<Sale> {
     return apiPost<Sale>(`${BASE_URL}/post/${id}`, payload, {
       headers: {
-        'Idempotency-Key': idempotencyKey ?? generateIdempotencyKey(),
+        'Idempotency-Key': idempotencyKey,
       },
     })
   },
