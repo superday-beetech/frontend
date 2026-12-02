@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import PosIcon from './PosIcon.vue'
-import { formatCurrency } from '../../utils/format'
+import { formatCurrency, formatNumber } from '../../utils/format'
 import type { ProductSearchResult } from '../../types/sales'
 const props = defineProps<{ keyword: string; results: ProductSearchResult[]; loading?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{
@@ -43,13 +43,13 @@ function handleEscape(): void {
 <template>
   <section class="pos-search-card p-3">
     <!-- Label & Shortcut -->
-    <div class="flex items-center justify-between mb-2">
+    <!-- <div class="flex items-center justify-between mb-2">
       <label class="pos-field-label mb-0! text-xs font-bold" for="pos-search-input">
         <PosIcon name="barcode" class="text-primary-600" />
         Cari Produk
       </label>
       <kbd class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">F1</kbd>
-    </div>
+    </div> -->
 
     <!-- Input Group (Ringkas) -->
     <div class="pos-search-box relative">
@@ -62,7 +62,7 @@ function handleEscape(): void {
           type="text"
           class="pos-input pl-10 pr-12 w-full bg-slate-50 focus:bg-white transition-colors"
           autocomplete="off"
-          placeholder="Scan barcode, ketik SKU atau nama..."
+          placeholder="Scan barcode, ketik SKU atau Nama item..."
           :disabled="disabled"
           @input="handleInput"
           @keydown.down.prevent="move(1)"
@@ -74,7 +74,7 @@ function handleEscape(): void {
         <!-- Tombol Enter / Spinner di Kanan -->
         <div class="absolute right-2 flex items-center gap-1">
           <span v-if="loading" class="pos-spinner pos-spinner-sm text-primary-600" aria-hidden="true"></span>
-          <span v-else class="text-[10px] text-slate-400 border border-slate-200 rounded px-1.5 py-0.5 pointer-events-none">Enter</span>
+          <span v-else class="text-[10px] text-slate-400 border border-slate-200 rounded px-1.5 py-0.5 pointer-events-none">F1</span>
         </div>
       </div>
 
@@ -100,7 +100,9 @@ function handleEscape(): void {
           </span>
           <span class="pos-result-price">
             <strong>{{ formatCurrency(product.selling_price) }}</strong>
-            <small>{{ product.stock_available !== undefined ? `Stok: ${product.stock_available}` : 'Stok dicek saat bayar' }}</small>
+            <small>
+              {{ product.stock_available !== undefined ? `Stok: ${formatNumber(product.stock_available)}` : 'Stok dicek saat bayar' }}
+            </small>
           </span>
         </button>
       </div>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import PosIcon from './PosIcon.vue'
+import PosModeSelect from './PosModeSelect.vue'
 import { formatCurrency } from '../../utils/format'
 import type { PosAdditionalCharge } from '../../types/sales'
+import PosCurrencyInput from './PosCurrencyInput.vue'
 
 defineProps<{ charges: PosAdditionalCharge[]; disabled?: boolean }>()
 const emit = defineEmits<{
@@ -9,6 +11,7 @@ const emit = defineEmits<{
   update: [id: string, field: 'type' | 'description' | 'amount', value: string | number]
   remove: [id: string]
 }>()
+
 const chargeTypes = [
   { value: 'donation', label: 'Donasi' },
   { value: 'shipping', label: 'Ongkir' },
@@ -20,72 +23,84 @@ const chargeTypes = [
 
 <template>
   <div class="space-y-2">
+    <div class="border-b border-dashed border-slate-300"></div>
     <!-- Header: Total & Tombol Tambah -->
     <div class="flex items-center justify-between">
-      <div class="text-[11px] text-slate-500">
+      <div class="flex items-center gap-1.5 text-[11px] text-slate-500">
+        <PosIcon name="wallet" :size="12" class="text-slate-400" />
         Total:
-        <span class="font-bold text-slate-800 dark:text-slate-100">
+        <span class="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
           {{ formatCurrency(charges.reduce((sum, c) => sum + c.amount, 0)) }}
         </span>
       </div>
       <button
         type="button"
-        class="text-primary-600 hover:text-primary-700 text-xs font-semibold flex items-center gap-1"
+        class="group inline-flex items-center gap-1 rounded-md bg-primary-50 px-2 py-1 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-100 dark:bg-primary-500/15 dark:text-primary-300 dark:hover:bg-primary-500/25"
         :disabled="disabled"
         @click="emit('add')"
       >
-        <PosIcon name="plus" :size="12" />
+        <PosIcon name="plus" :size="12" class="transition-transform group-hover:rotate-90" />
         Tambah
       </button>
     </div>
 
     <!-- Empty State -->
-    <div v-if="!charges.length" class="text-center text-[11px] text-slate-400 py-2 border border-dashed rounded-lg">Belum ada biaya.</div>
+    <div
+      v-if="!charges.length"
+      class="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-3 py-3 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800/30"
+    >
+      <PosIcon name="info" :size="12" class="text-slate-300" />
+      Belum ada biaya tambahan.
+    </div>
 
-    <!-- List Biaya (Horizontal/Inline) -->
+    <!-- List Biaya -->
     <div
       v-for="charge in charges"
       :key="charge.id"
-      class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 relative"
+      class="group flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600"
     >
-      <!-- Dropdown Jenis (Kecil) -->
-      <select
-        class="pos-select pos-input-sm w-24 shrink-0 text-[11px] px-1 py-0.5 h-7"
-        :value="charge.type"
+      <!-- Dropdown Jenis (PosModeSelect) -->
+      <PosModeSelect
+        :model-value="charge.type"
+        :options="chargeTypes"
         :disabled="disabled"
-        @change="emit('update', charge.id, 'type', ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-for="type in chargeTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
-      </select>
+        class="shrink-0"
+        @update:model-value="emit('update', charge.id, 'type', $event)"
+      />
 
-      <!-- Keterangan (Mengisi Sisa Ruang) -->
+      <!-- Keterangan -->
       <input
         type="text"
-        class="pos-input pos-input-sm flex-1 text-[11px] px-2 py-0.5 h-7"
-        placeholder="Ket..."
+        class="h-7 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+        placeholder="Keterangan..."
         :value="charge.description"
         :disabled="disabled"
         @input="emit('update', charge.id, 'description', ($event.target as HTMLInputElement).value)"
       />
 
-      <!-- Nominal (Kecil) -->
-      <div class="flex items-center shrink-0 w-20">
-        <span class="text-[10px] font-semibold text-slate-500 mr-0.5">Rp</span>
-        <input
-          type="number"
-          class="pos-input pos-input-sm w-full text-right text-[11px] px-1 py-0.5 h-7"
-          min="0"
-          step="1"
-          placeholder="0"
-          :value="charge.amount"
+      <!-- Nominal -->
+      <div
+        class="relative flex h-7 w-24 shrink-0 items-center rounded-md border border-slate-200 bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950"
+      >
+        <span class="pl-2 text-[10px] font-semibold text-slate-400">Rp</span>
+
+        <PosCurrencyInput
+          :id="`pos-additional-charge-${charge.id}`"
+          :model-value="charge.amount"
           :disabled="disabled"
-          @change="emit('update', charge.id, 'amount', Math.max(0, Number(($event.target as HTMLInputElement).value) || 0))"
+          class="h-full min-w-0 flex-1 border-0 bg-transparent px-1.5 text-right text-[11px] font-semibold text-slate-800 focus:ring-0 dark:text-slate-100"
+          @update:model-value="emit('update', charge.id, 'amount', Math.max(0, Number($event) || 0))"
         />
       </div>
 
-      <!-- Tombol Hapus (Bukan Absolute, tapi sejajar) -->
-      <button type="button" class="text-rose-500 hover:text-rose-700 p-1 shrink-0" :disabled="disabled" @click="emit('remove', charge.id)">
-        <PosIcon name="x" :size="14" />
+      <!-- Tombol Hapus -->
+      <button
+        type="button"
+        class="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-900/20"
+        :disabled="disabled"
+        @click="emit('remove', charge.id)"
+      >
+        <PosIcon name="trash-2" :size="13" />
       </button>
     </div>
   </div>

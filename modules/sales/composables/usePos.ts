@@ -34,14 +34,13 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   const selectedCustomerId = ref<number | null>(null)
-
   const notes = ref('')
 
   const processing = ref(false)
 
   const currentSale = ref<Sale | null>(null)
-
   const isResumedSale = ref(false)
+
   // =========================================================
   // SEARCH STATE
   // =========================================================
@@ -69,8 +68,13 @@ export function usePos(options: UsePosOptions) {
     try {
       const results = await options.searchProducts(searchKeyword)
 
+      // Abaikan hasil request yang sudah kedaluwarsa.
       if (sequence !== searchSequence) {
         return
+      }
+
+      if (!Array.isArray(results)) {
+        throw new Error('Respons pencarian produk tidak valid.')
       }
 
       searchResults.value = results
@@ -94,17 +98,13 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   const paymentMethod = ref<PaymentMethod | null>('cash')
-
   const paymentAmount = ref(0)
-
   const paymentAmountTouched = ref(false)
-
   const paymentConfirmed = ref(false)
 
   const settlementMode = ref<SettlementMode>('paid')
 
   const dueDate = ref('')
-
   const paymentReferenceNumber = ref('')
 
   const buyerName = ref('')
@@ -112,7 +112,7 @@ export function usePos(options: UsePosOptions) {
   const collateralNote = ref('')
 
   // =========================================================
-  // ENSURE EDITABLE
+  // EDITABILITY GUARD
   // =========================================================
 
   function ensureEditable(): void {
@@ -201,7 +201,14 @@ export function usePos(options: UsePosOptions) {
 
   const grandTotal = computed(() => roundMoney(calculation.grandTotal.value))
 
-  const payableTotal = computed(() => (currentSale.value ? roundMoney(toNumber(currentSale.value.total_amount)) : grandTotal.value))
+  const payableTotal = computed(() => {
+    if (currentSale.value) {
+      return roundMoney(toNumber(currentSale.value.total_amount))
+    }
+
+    return grandTotal.value
+  })
+
   // =========================================================
   // PAYMENT COMPOSABLE
   // =========================================================
@@ -218,12 +225,16 @@ export function usePos(options: UsePosOptions) {
 
     referenceNumber: paymentReferenceNumber,
     paymentConfirmed,
+
     buyerName,
     buyerPhone,
     collateralNote,
   })
 
-  // Lunas: nominal otomatis mengikuti total.
+  // =========================================================
+  // AUTO PAYMENT AMOUNT
+  // =========================================================
+
   watch(payableTotal, (total) => {
     if (processing.value) return
     if (settlementMode.value !== 'paid') return
@@ -260,6 +271,7 @@ export function usePos(options: UsePosOptions) {
 
     dueDate.value = ''
     paymentReferenceNumber.value = ''
+
     buyerName.value = ''
     buyerPhone.value = ''
     collateralNote.value = ''
@@ -288,6 +300,7 @@ export function usePos(options: UsePosOptions) {
     calculatedTaxAmount: taxAmount,
 
     additionalChargesTotal,
+    additionalCharges,
 
     payment: {
       isValid: isPaymentValid,
@@ -324,6 +337,10 @@ export function usePos(options: UsePosOptions) {
     loadHeldTransactions,
     holdCurrentSale,
     resumeHeldTransaction,
+
+    saleNumber,
+    loadingSaleNumber,
+    loadSaleNumber,
   } = sale
 
   // =========================================================
@@ -331,6 +348,14 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   function clearCart(): void {
+    ensureEditable()
+
+    // Transaksi yang sudah memiliki ID backend tidak boleh
+    // dihapus hanya dengan membersihkan cart di frontend.
+    if (currentSale.value) {
+      throw new Error('Transaksi tersimpan tidak dapat dikosongkan. Gunakan Buat Transaksi Baru.')
+    }
+
     cartState.clearCart()
 
     selectedCustomerId.value = null
@@ -368,7 +393,7 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   function setPaymentAmount(amount: number): void {
-    if (processing.value) return
+    ensureEditable()
 
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error('Nominal pembayaran tidak valid.')
@@ -379,7 +404,7 @@ export function usePos(options: UsePosOptions) {
   }
 
   function setPaymentMethod(method: PaymentMethod | null): void {
-    if (processing.value) return
+    ensureEditable()
 
     if (paymentMethod.value !== method) {
       paymentConfirmed.value = false
@@ -389,13 +414,13 @@ export function usePos(options: UsePosOptions) {
   }
 
   function setPaymentConfirmed(value: boolean): void {
-    if (processing.value) return
+    ensureEditable()
 
     paymentConfirmed.value = value
   }
 
   function setSettlementMode(mode: SettlementMode): void {
-    if (processing.value) return
+    ensureEditable()
 
     paymentConfirmed.value = false
     settlementMode.value = mode
@@ -422,36 +447,34 @@ export function usePos(options: UsePosOptions) {
 
     paymentAmount.value = 0
     paymentMethod.value = null
+    paymentAmountTouched.value = false
   }
 
   function setDueDate(value: string): void {
-    if (processing.value) return
+    ensureEditable()
 
     dueDate.value = value
   }
 
   function setPaymentReferenceNumber(value: string): void {
-    if (processing.value) return
+    ensureEditable()
 
     paymentReferenceNumber.value = value
   }
 
   function payExact(): void {
+    ensureEditable()
+
     paymentAmountTouched.value = false
-
-    if (processing.value) return
-
     payExactAmount()
   }
 
   function resetPaymentAmount(): void {
-    if (processing.value) return
+    ensureEditable()
 
     if (settlementMode.value === 'paid') {
       paymentAmountTouched.value = false
-
       payExactAmount()
-
       return
     }
 
@@ -481,6 +504,7 @@ export function usePos(options: UsePosOptions) {
     isDraft,
     isPosted,
     transactionLocked,
+
     canCreateDraft,
     canPostSale,
 
@@ -548,8 +572,10 @@ export function usePos(options: UsePosOptions) {
     setSettlementMode,
     setDueDate,
     setPaymentReferenceNumber,
+
     payExact,
     resetPaymentAmount,
+
     buyerName,
     buyerPhone,
     collateralNote,
@@ -569,5 +595,10 @@ export function usePos(options: UsePosOptions) {
     loadHeldTransactions,
     holdCurrentSale,
     resumeHeldTransaction,
+
+    // Sale number
+    saleNumber,
+    loadingSaleNumber,
+    loadSaleNumber,
   }
 }

@@ -64,6 +64,7 @@ export interface PosProduct {
   unit_id: number
   unit_name: string
   unit_abbreviation: string
+  units: PosProductUnit[]
 
   is_active: boolean
   selling_price: number | string
@@ -84,7 +85,16 @@ export interface PosProductData {
   sale_date: string
 }
 
-const BASE_URL = '/pharmacy/product-api-pos'
+export interface PosProductUnit {
+  unit_id: number
+  unit_name: string
+  abbreviation: string
+  conversion_factor: number
+  selling_price: number | string
+  barcode?: string | null
+}
+
+const BASE_URL = '/master/product-api-pos'
 
 const productService = {
   /* getAll(params: ProductSearchParams = {}): Promise<ProductListData> {

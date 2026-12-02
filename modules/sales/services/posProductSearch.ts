@@ -1,11 +1,17 @@
 import type { ProductSearchResult } from '../types/sales'
 import productService from './productService'
 
-const SEARCH_LIMIT = 20
+const SEARCH_LIMIT = 200
 
-/** Pencarian produk POS selalu menggunakan data terbaru dari server. */
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
+
+/** Pencarian produk POS menggunakan data terbaru dari server. */
 export async function searchPosProducts(searchKeyword: string): Promise<ProductSearchResult[]> {
   const keyword = searchKeyword.trim()
+
   if (!keyword) return []
 
   const response = await productService.getAll({
@@ -17,16 +23,26 @@ export async function searchPosProducts(searchKeyword: string): Promise<ProductS
 
   return response.items.map((product) => ({
     ...product,
-    id: product.id,
+
+    id: toFiniteNumber(product.id),
     sku: product.sku ?? '',
     barcode: product.barcode ?? null,
     name: product.name,
-    unit_name: product.unit_name ?? undefined,
-    category_name: product.category_name ?? undefined,
-    unit_abbreviation: product.unit_abbreviation ?? undefined,
-    unit_conversion: product.unit_conversion ?? null,
-    selling_price: Number(product.selling_price),
-    // stock_available: product.stock_available === undefined ? undefined : Number(product.stock_available),
+
+    unit_id: toFiniteNumber(product.unit_id),
+    unit_name: product.unit_name ?? '',
+    unit_abbreviation: product.unit_abbreviation ?? '',
+    category_name: product.category_name ?? '',
+
+    selling_price: toFiniteNumber(product.selling_price),
+    stock_available: toFiniteNumber(product.stock_available),
     is_active: Number(product.is_active) === 1,
+
+    units: (product.units ?? []).map((unit) => ({
+      ...unit,
+      unit_id: toFiniteNumber(unit.unit_id),
+      conversion_factor: toFiniteNumber(unit.conversion_factor),
+      selling_price: unit.selling_price === null || unit.selling_price === undefined ? null : toFiniteNumber(unit.selling_price),
+    })),
   }))
 }

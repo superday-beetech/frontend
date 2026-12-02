@@ -1,16 +1,22 @@
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 import type { ProductSearchResult } from '../types/sales'
 import { searchPosProducts } from '../services/posProductSearch'
+
+interface CartItemIdentity {
+  product_id: number
+  unit_id: number
+}
+
 interface UsePosProductSearchOptions {
   keyword: Ref<string>
 
-  getCart: () => Array<{ product_id: number }>
+  getCart: () => CartItemIdentity[]
   getSearchResults: () => ProductSearchResult[]
   isTransactionLocked: () => boolean
 
   searchProduct: () => Promise<void>
   clearSearch: () => void
-  addProduct: (product: ProductSearchResult) => void
+  addProduct: (product: ProductSearchResult, unitId?: number) => void
 
   clearMessages: () => void
   showError: (error: unknown) => void
@@ -43,12 +49,18 @@ export function usePosProductSearch(options: UsePosProductSearchOptions) {
     }
   }
 
-  function handleAddProduct(product: ProductSearchResult): void {
-    const duplicate = options.getCart().some((item) => item.product_id === product.id)
+  function handleAddProduct(product: ProductSearchResult, unitId?: number): void {
+    if (options.isTransactionLocked()) {
+      return
+    }
+
+    const resolvedUnitId = unitId ?? product.unit_id
+
+    const duplicate = options.getCart().some((item) => item.product_id === product.id && item.unit_id === resolvedUnitId)
 
     try {
       options.clearMessages()
-      options.addProduct(product)
+      options.addProduct(product, unitId)
 
       void options.playSound(duplicate ? 'duplicate' : 'success')
 
@@ -90,6 +102,7 @@ export function usePosProductSearch(options: UsePosProductSearchOptions) {
         return
       }
 
+      // Barcode menggunakan satuan default dari usePosCart.
       handleAddProduct(product)
     } catch (error) {
       void options.playSound('error')

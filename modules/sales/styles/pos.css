@@ -2,35 +2,87 @@
 
 @layer components {
   /* ══════════════════════════════════════════════════════════════ */
-  /* LAYOUT UTAMA - Paksa Full Screen Tanpa Scroll Global          */
+  /* GRID SYSTEM (mirip Bootstrap)                                 */
   /* ══════════════════════════════════════════════════════════════ */
   .pos-page {
     @apply flex h-dvh w-full min-h-0 flex-col gap-2 overflow-hidden bg-slate-100 p-2 text-sm text-slate-800 dark:bg-slate-950 dark:text-slate-100;
   }
-  .pos-main {
-    @apply grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-[minmax(0,5fr)_minmax(250px,.8fr)_minmax(220px,.9fr)];
-  }
 
-  /* .pos-main {
-  @apply grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(250px,.8fr)_minmax(280px,.9fr)];
-} */
+  /* Container utama: grid 12 kolom, hanya aktif di lg ke atas */
+  .pos-main {
+    @apply grid min-h-0 flex-1 gap-2 overflow-hidden;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    overflow-x: hidden;
+  }
+  /* Di lg, 12 kolom */
+
   .pos-left,
   .pos-middle,
   .pos-right {
-    @apply flex h-full min-h-0 min-w-0 flex-col gap-2;
+    @apply flex h-full min-w-0 min-h-0 flex-col gap-2 overflow-hidden;
+    grid-column: span 1 / span 1;
   }
 
-  /* Area Scroll (Hanya untuk Form Pembayaran) */
+  /* Hanya aktif jika layar lebar (XL / 1280px ke atas) */
+  @media (min-width: 768px) {
+    .pos-main {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .pos-left {
+      grid-column: span 6 / span 6;
+    }
+    .pos-middle {
+      grid-column: span 4 / span 4;
+    }
+    .pos-right {
+      grid-column: span 2 / span 2;
+    }
+  }
+  /* Layar agak kecil (di bawah 1280px), tumpuk ke bawah & aktifkan scroll */
+  /*  @media (max-width: 1279px) {
+    .pos-main {
+      @apply overflow-y-auto pb-6;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pos-left,
+    .pos-middle,
+    .pos-right {
+      @apply h-auto flex-none w-full;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+  } */
+
+  /* Di bawah lg (1024px), tetap sama */
+  /*   @media (max-width: 1023px) {
+    .pos-main {
+      @apply overflow-y-auto;
+    }
+    .pos-left,
+    .pos-middle,
+    .pos-right {
+      @apply h-auto;
+    }
+  } */
+
+  .pos-panel-extra kbd {
+    @apply ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300;
+  }
+
   /* Area pembayaran */
   .pos-right-scroll {
-    @apply flex-1 min-h-0 overflow-hidden rounded-2xl; /* overflow-hidden pada container luar */
+    @apply flex-1 min-h-0 overflow-hidden rounded-2xl;
   }
   .pos-right-scroll .pos-panel {
     @apply h-full flex flex-col;
   }
   .pos-right-scroll .pos-panel-body {
-    @apply flex-1 overflow-y-auto p-3 space-y-2; /* Scroll hanya di body */
+    @apply flex-1 overflow-y-auto p-3 space-y-2;
   }
+
   /* ══════════════════════════════════════════════════════════════ */
   /* MENUBAR & HEADER                                              */
   /* ══════════════════════════════════════════════════════════════ */
@@ -122,10 +174,6 @@
   /* ══════════════════════════════════════════════════════════════ */
   /* KARTU & PANEL                                                 */
   /* ══════════════════════════════════════════════════════════════ */
-  /* .pos-card,
-  .pos-panel {
-    @apply overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
-  } */
   .pos-card,
   .pos-panel {
     @apply overflow-hidden rounded-2xl border border-slate-200/60 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900;
@@ -133,9 +181,6 @@
   .pos-panel {
     @apply flex min-h-0 flex-col;
   }
-  /*  .pos-panel-head {
-    @apply flex min-h-2 shrink-0 items-center gap-3 border-b border-slate-100 px-4 py-2 dark:border-slate-800;
-  } */
   .pos-panel-head {
     @apply flex min-h-12 shrink-0 items-center gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/50;
   }
@@ -169,7 +214,7 @@
   /* ══════════════════════════════════════════════════════════════ */
   .pos-search-card,
   .pos-customer {
-    @apply shrink-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900;
+    @apply shrink-0 rounded-lg border border-slate-200 bg-slate-50/95 dark:bg-slate-900/95 p-1 shadow-sm dark:border-slate-800;
   }
   .pos-search-box {
     @apply relative;
@@ -198,13 +243,12 @@
     @apply shrink-0 text-right;
   }
 
-  /* Keranjang: Flex-1 agar mengisi sisa ruang di kolom kiri */
   .pos-cart {
     @apply flex min-h-0 flex-1 flex-col overflow-hidden;
   }
   .pos-cart .pos-panel-body {
     @apply flex-1 overflow-y-auto;
-  } /* Scroll hanya di body keranjang */
+  }
   .pos-cart.is-flash {
     @apply ring-2 ring-emerald-400/50;
   }
@@ -235,17 +279,15 @@
     @apply rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] text-primary-700 dark:bg-primary-500/20 dark:text-primary-200;
   }
 
-  /* Area Catatan mengisi sisa ruang, tapi bisa scroll jika teksnya panjang */
   .pos-adjust-body {
     @apply flex-1 overflow-y-auto p-4 bg-slate-50/30 dark:bg-slate-900/30;
   }
 
-  /* Ringkasan diletakkan di bawah tengah, ukurannya tetap */
   .pos-summary-box {
     @apply shrink-0 border-t border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900;
   }
   .pos-summary {
-    @apply space-y-1; /* Rapatkan jarak */
+    @apply space-y-1;
   }
   .pos-summary-row,
   .pos-summary-total {
@@ -257,12 +299,9 @@
   .pos-summary-row strong {
     @apply font-semibold tabular-nums text-slate-800 dark:text-slate-100;
   }
-  /* Jika ada diskon, beri warna merah lembut */
   .pos-summary-row.is-discount strong {
     @apply text-rose-600 font-bold;
   }
-
-  /* Garis pemisah sebelum total akhir */
   .pos-summary-total {
     @apply border-t border-dashed border-slate-200 pt-3 font-bold text-slate-900 dark:border-slate-700 dark:text-white;
   }
@@ -275,7 +314,7 @@
   }
   .pos-payment-body {
     @apply flex-1 overflow-y-auto p-4 space-y-3;
-  } /* Scroll hanya di body pembayaran */
+  }
   .pos-payment-footer {
     @apply shrink-0 border-t border-slate-200 bg-white p-4 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] dark:border-slate-800 dark:bg-slate-900 z-10;
   }
@@ -383,7 +422,6 @@
   .pos-button-success {
     @apply bg-primary-600 text-white shadow-sm hover:bg-primary-700;
   }
-  /* Tombol Hijau (Bayar) */
   .pos-button-success {
     @apply bg-emerald-600 text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-600/30 active:scale-[0.98];
   }
@@ -405,17 +443,14 @@
     @apply border border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300;
   }
 
-  /* State Disabled (Mati) yang lebih elegan */
   .pos-button:disabled {
     @apply cursor-not-allowed bg-slate-200 text-slate-400 shadow-none hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500;
   }
 
-  /* Tombol Nominal Cepat (5.000, 10.000, dll) agar lebih 'hidup' */
   .pos-denoms button {
     @apply min-h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 hover:shadow disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200;
   }
 
-  /* Tombol Uang Pas (aksen khusus) */
   .pos-denoms button.is-exact {
     @apply border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300;
   }
@@ -457,7 +492,7 @@
   }
 
   .pos-table {
-    @apply w-full min-w-170 border-collapse text-xs;
+    @apply w-full border-collapse text-xs;
   }
   .pos-table th {
     @apply sticky top-0 z-10 bg-slate-50 px-2 py-2.5 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-300;
@@ -506,7 +541,7 @@
   }
 
   .pos-empty {
-    @apply flex min-h-40 flex-col items-center justify-center gap-2 p-6 text-center text-slate-500;
+    @apply flex min-h-40 flex-col items-center justify-center p-6 text-center text-slate-500;
   }
   .pos-empty svg {
     @apply text-slate-300 dark:text-slate-600 mb-2;
@@ -648,7 +683,6 @@
     @apply text-amber-600;
   }
 
-  /* Area Final (Total & Tombol Bayar): Tidak boleh mengecil */
   .pos-final {
     @apply rounded-2xl border border-primary-200 bg-white p-3 shadow-lg dark:border-primary-900 dark:bg-slate-900;
   }
@@ -661,24 +695,7 @@
   .pos-final-actions small {
     @apply text-[11px] text-slate-500;
   }
-  /* Ubah breakpoint dari 1279px ke 1023px */
   @media (max-width: 1023px) {
-    .pos-main {
-      @apply grid-cols-1 overflow-y-auto;
-    }
-    .pos-left,
-    .pos-middle,
-    .pos-right {
-      @apply h-auto;
-    }
-    .pos-cart,
-    .pos-adjust,
-    .pos-payment-panel {
-      @apply h-100; /* Beri tinggi statis di layar kecil */
-    }
-  }
-  /* Media Queries untuk responsif */
-  /*   @media (max-width: 1279px) {
     .pos-main {
       @apply grid-cols-1 overflow-y-auto;
     }
@@ -692,7 +709,7 @@
     .pos-payment-panel {
       @apply h-100;
     }
-  } */
+  }
   @media (max-width: 640px) {
     .pos-clock,
     .pos-header-actions .pos-button-label {

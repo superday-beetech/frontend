@@ -1,64 +1,66 @@
-import { onBeforeUnmount, onMounted } from "vue";
+import { onBeforeUnmount, onMounted } from 'vue'
 
 interface UsePosLifecycleOptions {
-  handleKeyboard: (event: KeyboardEvent) => void;
-  handleDenominationShortcut: (event: KeyboardEvent) => void;
+  handleKeyboard: (event: KeyboardEvent) => void
+  handleDenominationShortcut: (event: KeyboardEvent) => void
 
-  loadHeldTransactions: () => Promise<unknown>;
-  showError: (error: unknown) => void;
-  focusBarcode: () => void;
+  loadHeldTransactions: () => Promise<unknown>
+  loadSaleNumber: () => Promise<unknown>
 
+  showError: (error: unknown) => void
+  focusBarcode: () => void
 
-  rememberOrganization: () => void;
-  syncOrganization: () => Promise<void>;
-  syncFullscreen: () => void;
+  rememberOrganization: () => void
+  syncOrganization: () => Promise<void>
+  syncFullscreen: () => void
 
-  hasUnsavedCart: () => boolean;
+  hasUnsavedCart: () => boolean
 }
 
 export function usePosLifecycle(options: UsePosLifecycleOptions) {
   const onWindowFocus = (): void => {
-    void options.syncOrganization();
-  };
+    void options.syncOrganization().catch(options.showError)
+  }
 
-  // Cegah kasir menutup tab saat keranjang belum disimpan.
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
-    if (!options.hasUnsavedCart()) return;
+    if (!options.hasUnsavedCart()) return
 
-    event.preventDefault();
-    event.returnValue = "";
-  };
+    event.preventDefault()
+    event.returnValue = ''
+  }
 
-  async function loadHeld(): Promise<void> {
+  async function initialize(): Promise<void> {
     try {
-      await options.loadHeldTransactions();
+      options.rememberOrganization()
+
+      await options.syncOrganization()
+
+      await options.loadSaleNumber()
+      await options.loadHeldTransactions()
     } catch (error) {
-      options.showError(error);
+      options.showError(error)
+    } finally {
+      options.focusBarcode()
     }
   }
 
   onMounted(() => {
-    // Semua listener dipasang sinkron agar selalu terlepas lagi di onBeforeUnmount.
-    window.addEventListener("keydown", options.handleKeyboard);
-    window.addEventListener("keydown", options.handleDenominationShortcut);
-    window.addEventListener("focus", onWindowFocus);
-    window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("fullscreenchange", options.syncFullscreen);
+    window.addEventListener('keydown', options.handleKeyboard, true)
+    window.addEventListener('keydown', options.handleDenominationShortcut)
+    window.addEventListener('focus', onWindowFocus)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    document.addEventListener('fullscreenchange', options.syncFullscreen)
 
-    options.syncFullscreen();
-    options.rememberOrganization();
+    options.syncFullscreen()
 
-    // Kasir bisa langsung scan tanpa menunggu data lain selesai dimuat.
-    options.focusBarcode();
-
-    void loadHeld();
-  });
+    void initialize()
+  })
 
   onBeforeUnmount(() => {
-    window.removeEventListener("keydown", options.handleKeyboard);
-    window.removeEventListener("keydown", options.handleDenominationShortcut);
-    window.removeEventListener("focus", onWindowFocus);
-    window.removeEventListener("beforeunload", onBeforeUnload);
-    document.removeEventListener("fullscreenchange", options.syncFullscreen);
-  });
+    window.removeEventListener('keydown', options.handleKeyboard, true)
+    window.removeEventListener('keydown', options.handleDenominationShortcut)
+    window.removeEventListener('focus', onWindowFocus)
+    window.removeEventListener('beforeunload', onBeforeUnload)
+    document.removeEventListener('fullscreenchange', options.syncFullscreen)
+  })
 }

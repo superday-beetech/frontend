@@ -2,26 +2,22 @@
 import '../styles/pos.css'
 import PosIcon from '../components/pos/PosIcon.vue'
 
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 
 import CustomerAutocomplete from '../components/pos/posCustomerAutocomplete.vue'
-
 import PosAdditionalCharges from '../components/pos/PosAdditionalCharges.vue'
 import PosCart from '../components/pos/PosCart.vue'
 import PosDiscountInput from '../components/pos/PosDiscountInput.vue'
-import PosDock from '../components/pos/PosDock.vue'
+import type { DockItem } from '../composables/usePosMenus'
 import PosHeader from '../components/pos/PosHeader.vue'
 import PosHeldTransactions from '../components/pos/PosHeldTransactions.vue'
 import PosMenuBar from '../components/pos/PosMenuBar.vue'
-import PosPanel from '../components/pos/PosPanel.vue'
-import PosPayment from '../components/pos/PosPayment.vue'
-import PosProductSearch from '../components/pos/PosProductSearch.vue'
 import PosShortcutHelp from '../components/pos/PosShortcutHelp.vue'
 import PosSummary from '../components/pos/PosSummary.vue'
 import PosTaxInput from '../components/pos/PosTaxInput.vue'
-import PosTotalPanel from '../components/pos/PosTotalPanel.vue'
+// import PosTotalPanel from '../components/pos/PosTotalPanel.vue'
 import PosTransactionNotes from '../components/pos/PosTransactionNotes.vue'
-import PosCreditBuyer from '../components/pos/PosCreditBuyer.vue'
+import PosDock from '../components/pos/PosDock.vue'
 
 import { usePos } from '../composables/usePos'
 import { usePosAdditionalCharges } from '../composables/usePosAdditionalCharges'
@@ -49,35 +45,155 @@ import { usePosTransactionAdjustments } from '../composables/usePosTransactionAd
 import { usePosShortcutHelp } from '../composables/usePosShortcutHelp'
 import { usePosTransactionState } from '../composables/usePosTransactionState'
 import BaseCard from '@/shared/components/ui/primitives/BaseCard.vue'
-import BaseTabs, { type TabItem } from '@/shared/components/ui/data/BaseTabs.vue'
+
+// Modal & Tipe
+import PosModal from '../components/pos/PosModal.vue'
+import ModalTransactions from '../components/pos/ModalTransactions.vue'
+import PosCard from '../components/pos/PosCard.vue'
+
+import PosQuickActions from '../components/pos/quick-actions/PosQuickActions.vue'
+import PosPriceCheckModal from '../components/pos/quick-actions/PosPriceCheckModal.vue'
+import PosPromoModal from '../components/pos/quick-actions/PosPromoModal.vue'
+import PosOpenShiftModal from '../components/pos/quick-actions/PosOpenShiftModal.vue'
+import PosCloseShiftModal from '../components/pos/quick-actions/PosCloseShiftModal.vue'
+
+import ExpenseFormModal from '@/modules/pharmacy/finance/views/ExpenseFormModal.vue'
+import { useModal } from '@/shared/composables/useModal'
+import { useToast } from '@/shared/composables/useToast'
+import financeService from '@/modules/pharmacy/finance/services/financeService'
+import type { ExpensePayload } from '@/modules/pharmacy/finance/types/finance'
+import type { Sale } from '../types/sales.ts'
+
 defineOptions({ name: 'PosView' })
 
-/* INFRASTRUKTUR UI */
+const modalStore = useModal()
+const toast = useToast()
+const showHeldTransactions = ref(false)
 
+type PosShortcut =
+  'new-transaction' | 'cash-out' | 'promo' | 'price-check' | 'open-shift' | 'close-shift' | 'hold-transaction' | 'held-transactions'
+function openCashOut(): void {
+  // Nomor pengeluaran mengikuti pola yang sudah digunakan
+  // pada modul Finance. Backend tetap menjadi sumber pencatatan.
+  const expenseNumber = `EXP-${new Date()
+    .toISOString()
+    .replace(/[-:TZ.]/g, '')
+    .slice(0, 14)}`
+
+  modalStore.open({
+    title: 'Catat Kas Keluar',
+    component: ExpenseFormModal,
+    size: 'lg',
+    centered: true,
+    props: {
+      expenseNumber,
+    },
+    onSelect: async (value: unknown) => {
+      const payload = value as ExpensePayload
+
+      try {
+        await financeService.createExpense(payload)
+
+        toast.success('Pengeluaran berhasil dicatat.')
+      } catch (error) {
+        console.error('[POS] Create expense failed:', error)
+        toast.error('Gagal mencatat pengeluaran.')
+      }
+    },
+  })
+}
+
+function openPriceCheck(): void {
+  modalStore.open({
+    title: 'Cek Harga Produk',
+    component: PosPriceCheckModal,
+    size: 'xl',
+    centered: true,
+  })
+}
+
+function openPromo(): void {
+  modalStore.open({
+    title: 'Promo',
+    component: PosPromoModal,
+    size: 'lg',
+    centered: true,
+  })
+}
+
+function openShift(): void {
+  modalStore.open({
+    title: 'Buka Shift Kasir',
+    component: PosOpenShiftModal,
+    size: 'lg',
+    centered: true,
+  })
+}
+
+function closeShift(): void {
+  modalStore.open({
+    title: 'Tutup Shift Kasir',
+    component: PosCloseShiftModal,
+    size: 'lg',
+    centered: true,
+  })
+}
+
+async function handleQuickAction(action: PosShortcut): Promise<void> {
+  switch (action) {
+    case 'new-transaction':
+      if (processing.value || !isPosted.value) return
+      await handleNewTransaction()
+      break
+
+    case 'cash-out':
+      openCashOut()
+      break
+
+    case 'promo':
+      openPromo()
+      break
+
+    case 'price-check':
+      openPriceCheck()
+      break
+
+    case 'open-shift':
+      openShift()
+      break
+
+    case 'close-shift':
+      closeShift()
+      break
+    case 'hold-transaction':
+      void handleHoldSale()
+      break
+
+    case 'held-transactions':
+      showHeldTransactions.value = true
+      break
+  }
+}
+
+/* INFRASTRUKTUR UI */
 const host = usePosHost()
+const showTransactionModal = ref(false)
+const paymentInfo = usePosPaymentInfo()
 const { message, errorMessage, clearMessages, showError, showSuccess } = usePosFeedback()
 const { soundEnabled, play: playPosSound, toggle: togglePosSound } = usePosSound()
-const { dock, toggleDock, moveDock, toggleDockVisibility } = usePosDock()
+const { dock, toggleDock, moveDock, toggleDockVisibility, moveDockCorner, closeDock } = usePosDock()
 const { isFullscreen, compactHeader, syncFullscreen, toggleFullscreen, toggleCompact } = usePosDisplay({
   notifyWarning: (text) => host.notify('warning', text),
 })
-const paymentInfo = usePosPaymentInfo()
 
 const { shortcutHelp, toggleShortcutHelp, setShortcutHelp } = usePosShortcutHelp()
 
 /* SEKSI HALAMAN & FOKUS */
-
 const {
-  setBarcodeSection,
   setCustomerSection,
   setCartSection,
   setDiscountSection,
   setChargesSection,
-  setPaymentSection,
-  setPaymentInput,
-  //   adjustTab,
-  //   adjustTabItems,
-  //   onTabKeydown,
   focusBarcode,
   focusCustomer,
   focusCart,
@@ -87,7 +203,6 @@ const {
 } = usePosSections()
 
 /* STATE & LOGIKA TRANSAKSI */
-
 const {
   cart,
   keyword,
@@ -96,7 +211,6 @@ const {
   paymentMethod,
   paymentAmount,
   notes,
-
   transactionDiscountMode,
   transactionDiscountValue,
   taxMode,
@@ -105,7 +219,6 @@ const {
   settlementMode,
   dueDate,
   paymentReferenceNumber,
-
   subtotal,
   itemDiscount,
   transactionDiscount,
@@ -114,20 +227,16 @@ const {
   additionalChargesTotal,
   grandTotal,
   payableTotal,
-
   appliedAmount,
   changeAmount,
   remainingAmount,
-
   loadingSearch,
   processing,
   currentSale,
-
   isDraft,
   isPosted,
   transactionLocked,
   canPostSale,
-
   searchProduct,
   clearSearch,
   addProduct,
@@ -155,7 +264,6 @@ const {
   checkoutCurrentSale,
   cancelCurrentSale,
   newTransaction,
-
   heldTransactions,
   loadingHeldTransactions,
   loadHeldTransactions,
@@ -165,11 +273,13 @@ const {
   isPaymentValid,
   dueDateError,
   setPaymentConfirmed,
-
   buyerName,
   buyerPhone,
   collateralNote,
   needsBuyerInfo,
+  saleNumber,
+  loadingSaleNumber,
+  loadSaleNumber,
 } = usePos({ searchProducts: searchPosProducts })
 
 const { hasUnsavedCart, hasUnsupportedDraftValues, saleStatus, settlementLabel } = usePosTransactionState({
@@ -179,45 +289,39 @@ const { hasUnsavedCart, hasUnsupportedDraftValues, saleStatus, settlementLabel }
   additionalChargesTotal,
   settlementMode,
 })
-
+onMounted(() => {
+  void loadSaleNumber().catch((error) => {
+    console.error('Gagal mengambil nomor transaksi:', error)
+  })
+})
 const canCheckout = computed(() => cart.value.length > 0 && isPaymentValid.value && !processing.value)
-
-/* Sentuhan visual (jam, sapaan, kedip keranjang). Harus setelah usePos karena membaca subtotal. */
 const { clockTime, greeting, cartFlash } = usePosDelight(subtotal)
 
 /* SESI, NAVIGASI, DIALOG */
-
 const { cashierName, cashierTitle, workspaceLabel, rememberOrganization, syncOrganization, signOut } = usePosSession({
   notifyWarning: (text) => host.notify('warning', text),
 })
-
 const { goToDashboard, openPage, openUrl, handleLogout } = usePosNavigation({
   hasUnsavedCart: () => hasUnsavedCart.value,
   signOut,
   notifyError: (text) => host.notify('error', text),
 })
-
 const { openPrinterSettings, openPosSettings, openPaymentSettings } = usePosSettingsDialogs(host)
 
-/* HANDLER */
-
+/* HANDLERS */
 const { handleAddProduct, handleSearch, handleBarcodeEnter } = usePosProductSearch({
   keyword,
-
   getCart: () => cart.value,
   getSearchResults: () => searchResults.value,
   isTransactionLocked: () => transactionLocked.value,
-
   searchProduct,
   clearSearch,
   addProduct,
-
   clearMessages,
   showError,
   setErrorMessage: (text) => {
     errorMessage.value = text
   },
-
   playSound: playPosSound,
   focusBarcode,
 })
@@ -232,14 +336,12 @@ const {
   handleClearCart,
 } = usePosCartHandlers({
   getCart: () => cart.value,
-
   updateQuantity,
   updateUnitPrice,
   updateItemDiscount,
   updateItemNotes,
   removeProduct,
   clearCart,
-
   showError,
 })
 
@@ -248,7 +350,6 @@ const { handleTransactionDiscountMode, handleTransactionDiscountValue, handleTax
   getTransactionDiscountValue: () => transactionDiscountValue.value,
   getTaxMode: () => taxMode.value,
   getTaxValue: () => taxValue.value,
-
   setTransactionDiscount,
   setTax,
 })
@@ -260,18 +361,8 @@ const { addCharge, updateCharge, removeCharge } = usePosAdditionalCharges({
   showError,
 })
 
-const {
-  handleSettlementMode,
-  handlePaymentAmount,
-  handlePaymentMethod,
-  handleDueDate,
-  handleReferenceNumber,
-  handleExactPayment,
-  handleResetPayment,
-  handlePaymentConfirmation,
-} = usePosPaymentHandlers({
+const { handlePaymentAmount, handleExactPayment, handleResetPayment } = usePosPaymentHandlers({
   getSettlementMode: () => settlementMode.value,
-
   setSettlementMode,
   setPaymentAmount,
   setPaymentMethod,
@@ -282,36 +373,29 @@ const {
   setPaymentConfirmed,
 })
 
-const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransaction, handleRefreshHeld, handlePostSale, handleCancelDraft } =
-  usePosTransactionActions({
-    hasUnsupportedDraftValues: () => hasUnsupportedDraftValues.value,
-    isDraft: () => isDraft.value,
-    canPostSale: () => canPostSale.value,
-    isPaymentValid: () => isPaymentValid.value,
-    isPosted: () => isPosted.value,
-
-    createDraft,
-    checkoutCurrentSale,
-    cancelCurrentSale,
-    postCurrentSale,
-    holdCurrentSale,
-    resumeHeldTransaction,
-    loadHeldTransactions,
-    newTransaction,
-
-    clearMessages,
-    setErrorMessage: (text) => {
-      errorMessage.value = text
-    },
-    showSuccess,
-    showError,
-
-    playTransactionSound: () => {
-      void playPosSound('transaction')
-    },
-
-    focusBarcode,
-  })
+const { handleProcessSale, handleHoldSale, handleResumeSale, handleNewTransaction, handleRefreshHeld } = usePosTransactionActions({
+  hasUnsupportedDraftValues: () => hasUnsupportedDraftValues.value,
+  isDraft: () => isDraft.value,
+  canPostSale: () => canPostSale.value,
+  isPaymentValid: () => isPaymentValid.value,
+  isPosted: () => isPosted.value,
+  createDraft,
+  checkoutCurrentSale,
+  cancelCurrentSale,
+  postCurrentSale,
+  holdCurrentSale,
+  resumeHeldTransaction,
+  loadHeldTransactions,
+  newTransaction,
+  clearMessages,
+  setErrorMessage: (text) => {
+    errorMessage.value = text
+  },
+  showSuccess,
+  showError,
+  playTransactionSound: () => void playPosSound('transaction'),
+  focusBarcode,
+})
 
 function handleCustomerChange(customerId: number | null): void {
   try {
@@ -321,68 +405,94 @@ function handleCustomerChange(customerId: number | null): void {
   }
 }
 
-/* KEYBOARD, MENU, DOCK */
+function handleBuyerNameUpdate(value: string): void {
+  buyerName.value = value
+}
 
+function handleBuyerPhoneUpdate(value: string): void {
+  buyerPhone.value = value
+}
+
+function handleCollateralNoteUpdate(value: string): void {
+  collateralNote.value = value
+}
+
+/* KEYBOARD, MENU, DOCK */
 const { handleKeyboard, handleDenominationShortcut } = usePosKeyboard({
   hostIsOpen: () => host.isOpen(),
-
   isProcessing: () => processing.value,
   isPosted: () => isPosted.value,
   getSettlementMode: () => settlementMode.value,
   getPaymentMethod: () => paymentMethod.value,
-
   setShortcutHelp,
-
   focusBarcode,
   focusCustomer,
   focusCart,
   focusPayment,
   focusPaymentAmount,
   openAdjustTab,
-
   handleResetPayment,
   handleExactPayment,
   handlePaymentAmount,
+  handleHoldSale: async () => {
+    await handleHoldSale()
+  },
+  handleNewTransaction: async () => {
+    await handleNewTransaction()
+  },
+  openTransactionModal,
 
-  handleHoldSale,
-  handleNewTransaction,
-  handleProcessSale,
+  handleF12: async () => {
+    if (!showTransactionModal.value) {
+      openTransactionModal()
+      return
+    }
+
+    if (!canCheckout.value || processing.value || isPosted.value) {
+      return
+    }
+
+    await handleTransactionModalAction('process')
+  },
 })
 
 const { runAction } = usePosMenuActions({
-  handleNewTransaction,
-  handleHoldSale,
-  handleProcessSale,
+  handleNewTransaction: async () => {
+    await handleNewTransaction()
+  },
+  handleHoldSale: async () => {
+    await handleHoldSale()
+  },
+  handleProcessSale: async () => {
+    await handleProcessSale()
+  },
   handleRefreshHeld,
-
   focusBarcode,
   focusCustomer,
   focusCart,
   openAdjustTab,
   focusPaymentAmount,
-
   handleExactPayment,
   handleResetPayment,
-
   toggleSound: togglePosSound,
   toggleDock,
   toggleDockVisibility,
   moveDock,
-
+  moveDockCorner: (corner) => moveDockCorner(corner),
+  closeDock,
   toggleShortcutHelp,
   showAbout: () => showSuccess('ACN Pharmacy · Point of Sale'),
-
   openPrinterSettings,
   openPosSettings,
   openPaymentSettings,
-
   toggleFullscreen,
   toggleCompact,
   handleLogout,
-
   openPage,
   openUrl,
 })
+
+// const isTransactionLockedSale = computed(() => loadingSaleNumber.value || processing.value || !!currentSale.value)
 
 const { menus, dockItems } = usePosMenus({
   dock,
@@ -390,400 +500,493 @@ const { menus, dockItems } = usePosMenus({
   isFullscreen: () => isFullscreen.value,
   isCompact: () => compactHeader.value,
   cashierName: () => cashierName.value,
-
   settlementMode: () => settlementMode.value,
   isDraft: () => isDraft.value,
   isPosted: () => isPosted.value,
   isProcessing: () => processing.value,
 })
 
-function onDockMove(payload: { edge: DockEdge; offset: number }): void {
-  moveDock(payload.edge, payload.offset)
+function onDockMove(edge: DockEdge, offset: number): void {
+  moveDock(edge, offset)
 }
 
-// Setelah satu aksi dipilih, toolbar terlipat lagi agar tidak menghalangi.
-function onDockAction(id: string): void {
-  runAction(id)
-  dock.open = false
+function onDockAction(item: DockItem): void {
+  runAction(item.id, true)
+  closeDock()
+}
+
+function onDockCorner(corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'): void {
+  // Panggil fungsi dari usePosDock yang mengubah state dock.position
+  moveDockCorner(corner)
 }
 
 const showTransactionNotes = ref(false)
 const showAdditionalCharges = ref(false)
 
-/* SIKLUS HIDUP */
-const activeTab = ref('transaction')
-
-const myTabs: TabItem[] = [
-  { key: 'transaction', label: 'Transaksi', badge: 'F4' },
-  { key: 'held', label: 'Ditahan', badge: 'F5' },
-  { key: 'transday', label: 'Transaksi Harian' },
-  { key: 'hello', label: 'Hello', badge: 3 }, // Badge angka
-]
 usePosLifecycle({
   handleKeyboard,
   handleDenominationShortcut,
-
   loadHeldTransactions,
+  loadSaleNumber,
   showError,
   focusBarcode,
-
   rememberOrganization,
   syncOrganization,
   syncFullscreen,
-
   hasUnsavedCart: () => hasUnsavedCart.value,
 })
+
+function openTransactionModal(): void {
+  if (!cart.value.length || processing.value || isPosted.value) return
+  showTransactionModal.value = true
+}
+
+function handleResumeHeldSale(sale: Sale): void {
+  showHeldTransactions.value = false
+  handleResumeSale(sale)
+}
+
+async function handleTransactionModalAction(action: 'process' | 'hold' | 'close'): Promise<void> {
+  if (processing.value) return
+
+  if (action === 'close') {
+    showTransactionModal.value = false
+    return
+  }
+
+  if (action === 'process') {
+    await handleProcessSale()
+    if (isPosted.value || cart.value.length === 0) {
+      showTransactionModal.value = false
+    }
+    return
+  }
+
+  if (action === 'hold') {
+    await handleHoldSale()
+    if (cart.value.length === 0) {
+      showTransactionModal.value = false
+    }
+  }
+}
 </script>
 
 <template>
-  <div class="pos-page">
-    <!-- BASE TABS DI SINI -->
-    <BaseTabs v-model="activeTab" :tabs="myTabs" class="flex-1 min-h-0">
-      <template #icon="{ tab }">
-        <PosIcon v-if="tab.key === 'transaction'" name="percent" :size="14" />
-        <PosIcon v-else-if="tab.key === 'held'" name="plus-circle" :size="14" />
-        <PosIcon v-else-if="tab.key === 'transday'" name="file-text" :size="14" />
-      </template>
+  <div class="pos-page flex h-full min-h-0 flex-col gap-2">
+    <!-- HEADER / MENU -->
+    <PosMenuBar
+      :menus="menus"
+      :clock="clockTime"
+      :greeting="greeting"
+      :cashier="cashierName"
+      :workspace="workspaceLabel"
+      :user-title="cashierTitle"
+      :fullscreen="isFullscreen"
+      :compact="compactHeader"
+      :sound-enabled="soundEnabled"
+      :sale-number="currentSale?.sale_number ?? saleNumber"
+      :status="saleStatus"
+      :processing="processing"
+      :loading-held="loadingHeldTransactions"
+      :can-hold="!isPosted"
+      :can-new="isPosted"
+      @back="goToDashboard"
+      @new-transaction="handleNewTransaction"
+      @hold-transaction="handleHoldSale"
+      @refresh="handleRefreshHeld"
+      @toggle-sound="togglePosSound"
+      @toggle-shortcuts="shortcutHelp = !shortcutHelp"
+      @action="runAction"
+    />
 
-      <!-- KONTEN TAB -->
-      <div v-show="activeTab === 'transaction'" class="h-full space-y-2">
-        <PosMenuBar
-          :menus="menus"
-          :clock="clockTime"
-          :greeting="greeting"
-          :cashier="cashierName"
-          :workspace="workspaceLabel"
-          :user-title="cashierTitle"
-          :fullscreen="isFullscreen"
-          :compact="compactHeader"
-          @action="runAction"
-        />
+    <PosHeader
+      v-if="!compactHeader"
+      :sale-number="currentSale?.sale_number ?? saleNumber"
+      :status="saleStatus"
+      :processing="processing"
+      :loading-held="loadingHeldTransactions"
+      :can-hold="!isPosted"
+      :can-new="isPosted"
+      :sound-enabled="soundEnabled"
+      :clock-time="clockTime"
+      :greeting="greeting"
+      :cashier-name="cashierName"
+      @back="goToDashboard"
+      @new-transaction="handleNewTransaction"
+      @hold-transaction="handleHoldSale"
+      @refresh="handleRefreshHeld"
+      @toggle-sound="togglePosSound"
+      @toggle-shortcuts="shortcutHelp = !shortcutHelp"
+    />
 
-        <PosHeader
-          v-if="!compactHeader"
-          :sale-number="currentSale?.sale_number"
-          :status="saleStatus"
-          :processing="processing"
-          :loading-held="loadingHeldTransactions"
-          :can-hold="!isPosted"
-          :can-new="isPosted"
-          :sound-enabled="soundEnabled"
-          :clock-time="clockTime"
-          :greeting="greeting"
-          :cashier-name="cashierName"
-          @back="goToDashboard"
-          @new-transaction="handleNewTransaction"
-          @hold-transaction="handleHoldSale"
-          @refresh="handleRefreshHeld"
-          @toggle-sound="togglePosSound"
-          @toggle-shortcuts="shortcutHelp = !shortcutHelp"
-        />
+    <PosShortcutHelp :visible="shortcutHelp" @close="shortcutHelp = false" />
 
-        <PosShortcutHelp :visible="shortcutHelp" @close="shortcutHelp = false" />
-        <div v-if="message || errorMessage" class="pos-toasts">
-          <div v-if="message" class="pos-alert pos-alert-success" role="status">
-            <PosIcon name="circle-check" />
-            <span class="min-w-0 flex-1">{{ message }}</span>
-            <button type="button" class="pos-icon-button" aria-label="Tutup pesan" @click="message = ''"><PosIcon name="x" /></button>
-          </div>
-          <div v-if="errorMessage" class="pos-alert pos-alert-danger" role="alert">
-            <PosIcon name="circle-alert" />
-            <span class="min-w-0 flex-1">{{ errorMessage }}</span>
-            <button type="button" class="pos-icon-button" aria-label="Tutup pesan" @click="errorMessage = ''"><PosIcon name="x" /></button>
-          </div>
-        </div>
-
-        <main class="pos-main">
-          <section class="pos-left flex flex-col h-full min-h-0 gap-2">
-            <!-- Notifikasi Transaksi Berhasil (Jika ada) -->
-            <div v-if="isPosted" class="pos-card pos-posted shrink-0">
-              <PosIcon name="circle-check" class="text-emerald-600" :size="22" />
-              <div>
-                <strong>Transaksi berhasil diselesaikan</strong>
-                <small>{{ currentSale?.sale_number }}</small>
-              </div>
-              <button type="button" class="pos-button pos-button-primary pos-button-sm" @click="handleNewTransaction">
-                <PosIcon name="plus" :size="15" />
-                Transaksi baru
-              </button>
-            </div>
-
-            <!-- Kotak Pencarian (Tinggi Tetap) -->
-            <div class="shrink-0 flex flex-col gap-2">
-              <PosProductSearch
-                :ref="setBarcodeSection"
-                v-model:keyword="keyword"
-                :results="searchResults"
-                :loading="loadingSearch"
-                :disabled="transactionLocked || processing"
-                @search="handleSearch"
-                @enter="handleBarcodeEnter"
-                @select="handleAddProduct"
-              />
-            </div>
-
-            <!-- KERANJANG (Bungkus dengan flex-1 & h-full) -->
-            <div class="flex-1 min-h-0 relative">
-              <PosCart
-                :ref="setCartSection"
-                class="h-full"
-                :class="{ 'is-flash': cartFlash }"
-                :items="cart"
-                :subtotal="subtotal"
-                :disabled="transactionLocked || processing"
-                shortcut="F3"
-                @quantity-change="handleQuantityChange"
-                @price-change="handlePriceChange"
-                @discount-mode-change="handleDiscountModeChange"
-                @discount-change="handleDiscountChange"
-                @note-change="handleItemNoteChange"
-                @remove="handleRemoveProduct"
-                @clear="handleClearCart"
-              />
-            </div>
-          </section>
-
-          <!-- KOLOM TENGAH (Tanpa Tab, Tanpa Scroll) -->
-          <section class="pos-middle flex flex-col min-h-0 gap-2">
-            <div :ref="setCustomerSection" class="pos-customer">
-              <CustomerAutocomplete
-                :model-value="selectedCustomerId"
-                :disabled="transactionLocked || processing"
-                @update:model-value="handleCustomerChange"
-              />
-            </div>
-          </section>
-
-          <section class="pos-right flex flex-col min-h-0 gap-2"></section>
-        </main>
+    <!-- NOTIFIKASI -->
+    <div v-if="message || errorMessage" class="flex flex-col gap-1.5 shrink-0">
+      <div
+        v-if="message"
+        class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+        role="status"
+      >
+        <PosIcon name="circle-check" :size="14" />
+        <span class="min-w-0 flex-1">{{ message }}</span>
+        <button type="button" aria-label="Tutup pesan" @click="message = ''">
+          <PosIcon name="x" :size="14" />
+        </button>
       </div>
 
-      <div v-show="activeTab === 'held'" class="h-full">
-        <div class="pos-card p-3 h-full flex flex-col">
-          <!-- KOTAK ATAS: DISKON & BIAYA (Berdampingan) -->
-          <div class="shrink-0">
-            <div class="grid grid-cols-2 gap-4">
-              <!-- Kolom Kiri: Diskon -->
-              <div :ref="setDiscountSection" class="pos-card p-3">
-                <PosDiscountInput
-                  :mode="transactionDiscountMode"
-                  :value="transactionDiscountValue"
-                  :base-amount="Math.max(0, subtotal - itemDiscount)"
-                  :disabled="transactionLocked || processing"
-                  @update:mode="handleTransactionDiscountMode"
-                  @update:value="handleTransactionDiscountValue"
-                />
-              </div>
-              <div class="pos-card p-1.5 pt-2.5 items-center justify-between gap-3 shadow-sm">
-                <label class="text-xs font-semibold text-slate-700 flex items-center pl-2 mb-1.5">
-                  <PosIcon name="percent" :size="15" />
-                  Pajak
-                </label>
-                <PosTaxInput
-                  :mode="taxMode"
-                  :value="taxValue"
-                  :base-amount="dpp"
-                  :disabled="transactionLocked || processing"
-                  :show-preview="false"
-                  @update:mode="handleTaxMode"
-                  @update:value="handleTaxValue"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- Catatan Transaksi -->
-          <div class="pos-card p-3 shadow-sm shrink-0">
-            <button
-              type="button"
-              class="flex w-full items-center justify-between"
-              :aria-expanded="showTransactionNotes"
-              @click="showTransactionNotes = !showTransactionNotes"
-            >
-              <span class="pos-field-label flex items-center gap-1">
-                <PosIcon name="file-text" :size="14" />
-                Catatan Transaksi
-              </span>
-
-              <PosIcon :name="showTransactionNotes ? 'chevron-up' : 'chevron-down'" :size="16" />
-            </button>
-
-            <div v-if="showTransactionNotes" class="mt-3">
-              <PosTransactionNotes v-model="notes" :disabled="transactionLocked || processing" class="min-h-10" />
-            </div>
-          </div>
-
-          <!-- Biaya Tambahan -->
-          <div :ref="setChargesSection" class="pos-card p-3 shadow-sm shrink-0">
-            <button
-              type="button"
-              class="flex w-full items-center justify-between"
-              :aria-expanded="showAdditionalCharges"
-              @click="showAdditionalCharges = !showAdditionalCharges"
-            >
-              <span class="pos-field-label flex items-center gap-1">
-                <PosIcon name="plus-circle" :size="14" />
-                Biaya Tambahan
-              </span>
-
-              <PosIcon :name="showAdditionalCharges ? 'chevron-up' : 'chevron-down'" :size="16" />
-            </button>
-
-            <div v-if="showAdditionalCharges" class="mt-3">
-              <PosAdditionalCharges
-                :charges="additionalCharges"
-                :disabled="transactionLocked || processing"
-                @add="addCharge"
-                @update="updateCharge"
-                @remove="removeCharge"
-              />
-            </div>
-          </div>
-
-          <!-- KOTAK BAWAH: PAJAK & RINGKASAN -->
-          <div class="flex flex-col gap-2 shrink-0 mt-auto">
-            <!-- Panel Ringkasan -->
-            <PosPanel title="Ringkasan" icon="receipt" tone="success">
-              <div class="px-3 py-2">
-                <PosSummary
-                  :subtotal="subtotal"
-                  :item-discount="itemDiscount"
-                  :transaction-discount="transactionDiscount"
-                  :dpp="dpp"
-                  :tax="taxAmount"
-                  :additional-charges="additionalChargesTotal"
-                  :total="grandTotal"
-                  :show-total="false"
-                />
-              </div>
-            </PosPanel>
-          </div>
-        </div>
+      <div
+        v-if="errorMessage"
+        class="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        role="alert"
+      >
+        <PosIcon name="circle-alert" :size="14" />
+        <span class="min-w-0 flex-1">{{ errorMessage }}</span>
+        <button type="button" aria-label="Tutup pesan" @click="errorMessage = ''">
+          <PosIcon name="x" :size="14" />
+        </button>
       </div>
+    </div>
 
-      <div v-show="activeTab === 'transday'" class="h-full flex flex-col">
-        <div class="pos-card p-3 h-full flex flex-col">
-          <PosTotalPanel
-            :total="payableTotal"
-            :paid="appliedAmount"
-            :change="changeAmount"
-            :remaining="remainingAmount"
-            :settlement-label="settlementLabel"
+    <!-- TRANSAKSI SELESAI -->
+    <div v-if="isPosted" class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5">
+      <PosIcon name="circle-check" class="text-emerald-600" :size="20" />
+      <div class="min-w-0 flex-1">
+        <strong class="block text-xs text-emerald-800">Transaksi berhasil diselesaikan</strong>
+        <small class="text-[11px] text-emerald-700">{{ currentSale?.sale_number }}</small>
+      </div>
+      <button type="button" class="pos-button pos-button-primary pos-button-sm" @click="handleNewTransaction">
+        <PosIcon name="plus" :size="13" />
+        Transaksi baru
+      </button>
+    </div>
+
+    <!-- ================================================= -->
+    <!-- MAIN POS: CART | DETAIL | PAYMENT                 -->
+    <!-- ================================================= -->
+    <main class="pos-main">
+      <!-- =============================================== -->
+      <!-- KOLOM 1: KERANJANG                              -->
+      <!-- =============================================== -->
+      <section class="pos-left">
+        <div class="min-h-0 flex-1">
+          <PosCart
+            :ref="setCartSection"
+            class="h-full"
+            :class="{ 'is-flash': cartFlash }"
+            :items="cart"
+            :subtotal="subtotal"
+            :disabled="transactionLocked || processing"
+            shortcut="F3"
+            :keyword="keyword"
+            :results="searchResults"
+            :sale-number="currentSale?.sale_number ?? saleNumber"
+            :sale-loading="loadingSaleNumber"
+            :loading-search="loadingSearch"
+            @update:keyword="keyword = $event"
+            @search="handleSearch"
+            @enter="handleBarcodeEnter"
+            @select="handleAddProduct"
+            @quantity-change="handleQuantityChange"
+            @price-change="handlePriceChange"
+            @discount-mode-change="handleDiscountModeChange"
+            @discount-change="handleDiscountChange"
+            @note-change="handleItemNoteChange"
+            @remove="handleRemoveProduct"
+            @clear="handleClearCart"
+          />
+        </div>
+      </section>
+
+      <!-- =============================================== -->
+      <!-- KOLOM 2: DETAIL TRANSAKSI                       -->
+      <!-- =============================================== -->
+      <section class="pos-middle">
+        <!-- PELANGGAN -->
+        <!-- <BaseCard class="shadow-sm"> -->
+        <!-- <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-xs font-bold text-slate-800">Pelanggan</h2>
+            <PosIcon name="user-round" class="text-slate-400" :size="14" />
+          </div> -->
+
+        <!-- <PosCard>
+          <BaseInput
+            v-model="saleNumber"
+            label="Nomor Transaksi"
+            placeholder="Contoh: POS-MAIN-20261129-000001"
+            maxlength="50"
+            :floating="true"
+            required
+            :readonly="true"
+            size="xs"
+            :disabled="isTransactionLockedSale"
           />
 
-          <!-- <PosPanel :ref="setPaymentSection" title="Pembayaran" icon="wallet" tone="primary" shortcut="F6" class="h-full flex flex-col"> -->
-          <BaseCard :ref="setPaymentSection" class="p-0">
-            <div :ref="setPaymentInput" class="flex-1 overflow-y-auto">
-              <PosPayment
-                :mode="settlementMode"
-                :payment-method="paymentMethod"
-                :payment-amount="paymentAmount"
-                :total="payableTotal"
-                :due-date="dueDate"
-                :due-date-error="dueDateError"
-                :reference-number="paymentReferenceNumber"
-                :payment-confirmed="paymentConfirmed"
-                :disabled="processing || isPosted"
-                :bank-name="paymentInfo.bankName"
-                :account-number="paymentInfo.accountNumber"
-                :account-holder="paymentInfo.accountHolder"
-                :qris-image-url="paymentInfo.qrisImageUrl"
-                @update:mode="handleSettlementMode"
-                @update:payment-method="handlePaymentMethod"
-                @update:payment-amount="handlePaymentAmount"
-                @update:due-date="handleDueDate"
-                @update:reference-number="handleReferenceNumber"
-                @update:payment-confirmed="handlePaymentConfirmation"
-                @exact="handleExactPayment"
-                @reset="handleResetPayment"
-              />
-              <PosCreditBuyer
-                v-if="needsBuyerInfo"
-                v-model:buyerName="buyerName"
-                v-model:buyerPhone="buyerPhone"
-                v-model:collateralNote="collateralNote"
-                :disabled="processing || isPosted"
-              />
-            </div>
-          </BaseCard>
-          <!-- </PosPanel> -->
+          <small v-if="loadingSaleNumber">Mengambil nomor transaksi...</small>
 
-          <section class="pos-final shrink-0 p-3">
-            <div class="pos-final-actions mt-2">
-              <button
-                v-if="!isDraft && !isPosted"
-                type="button"
-                class="pos-button pos-button-success pos-button-lg w-full"
-                :disabled="!canCheckout"
-                @click="handleProcessSale"
-              >
-                <span v-if="processing" class="pos-spinner" aria-hidden="true"></span>
-                <PosIcon v-else name="check" />
-                Bayar &amp; selesaikan
-                <kbd>F12</kbd>
-              </button>
-              <template v-else-if="isDraft">
-                <button
-                  type="button"
-                  class="pos-button pos-button-success pos-button-lg"
-                  :disabled="!canPostSale || !isPaymentValid || processing"
-                  @click="handlePostSale"
-                >
-                  <span v-if="processing" class="pos-spinner" aria-hidden="true"></span>
-                  <PosIcon v-else name="check" />
-                  Posting penjualan
-                  <kbd>F12</kbd>
-                </button>
-                <button type="button" class="pos-button pos-button-outline-danger" :disabled="processing" @click="handleCancelDraft">
-                  <PosIcon name="x" :size="15" />
-                  Batalkan draft
-                </button>
-              </template>
-              <button
-                v-else
-                type="button"
-                class="pos-button pos-button-primary pos-button-lg"
-                :disabled="processing"
-                @click="handleNewTransaction"
-              >
-                <PosIcon name="plus" />
-                Transaksi baru
-                <kbd>F11</kbd>
-              </button>
-              <small v-if="isDraft">
-                <PosIcon name="info" :size="14" />
-                Transaksi tertahan dilanjutkan. Selesaikan pembayaran atau batalkan draft.
-              </small>
-            </div>
-          </section>
+          <small v-else-if="!saleNumber">Nomor akan dibuat otomatis saat transaksi disimpan.</small>
+        </PosCard> -->
+        <div :ref="setCustomerSection" class="pos-customer">
+          <CustomerAutocomplete
+            :model-value="selectedCustomerId"
+            :disabled="transactionLocked || processing"
+            @update:model-value="handleCustomerChange"
+          />
         </div>
-      </div>
+        <!-- </BaseCard> -->
 
-      <div v-show="activeTab === 'hello'" class="h-full flex flex-col">
-        <div class="pos-card p-3 h-full flex flex-col">
-          <div v-if="heldTransactions.length > 0" class="pos-card shrink-0 p-2 max-h-40 overflow-y-auto">
-            <!-- <div class="pos-card shrink-0 p-2 max-h-40 overflow-y-auto"> -->
-            <PosHeldTransactions
-              :transactions="heldTransactions"
-              :loading="loadingHeldTransactions"
-              :disabled="processing"
-              @refresh="handleRefreshHeld"
-              @resume="handleResumeSale"
+        <!-- PENYESUAIAN -->
+        <div class="grid grid-cols-2 gap-2">
+          <PosCard :ref="setDiscountSection">
+            <PosDiscountInput
+              :mode="transactionDiscountMode"
+              :value="transactionDiscountValue"
+              :base-amount="Math.max(0, subtotal - itemDiscount)"
+              :disabled="transactionLocked || processing"
+              :show-preview="true"
+              @update:mode="handleTransactionDiscountMode"
+              @update:value="handleTransactionDiscountValue"
+            />
+          </PosCard>
+          <PosCard>
+            <!-- <label class="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                <PosIcon name="percent" :size="13" />
+                Pajak
+              </label> -->
+            <PosTaxInput
+              :mode="taxMode"
+              :value="taxValue"
+              :base-amount="dpp"
+              :disabled="transactionLocked || processing"
+              :show-preview="true"
+              @update:mode="handleTaxMode"
+              @update:value="handleTaxValue"
+            />
+          </PosCard>
+        </div>
+
+        <!-- CATATAN -->
+        <BaseCard class="shadow-sm">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between text-left"
+            :aria-expanded="showTransactionNotes"
+            @click="showTransactionNotes = !showTransactionNotes"
+          >
+            <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <PosIcon name="file-text" :size="14" />
+              Catatan Transaksi
+            </span>
+            <PosIcon :name="showTransactionNotes ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+          <div v-if="showTransactionNotes" class="mt-2">
+            <PosTransactionNotes v-model="notes" :disabled="transactionLocked || processing" class="min-h-10" />
+          </div>
+        </BaseCard>
+
+        <!-- BIAYA TAMBAHAN -->
+        <BaseCard class="shadow-sm">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between text-left"
+            :aria-expanded="showAdditionalCharges"
+            @click="showAdditionalCharges = !showAdditionalCharges"
+          >
+            <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <PosIcon name="plus-circle" :size="14" />
+              Biaya Tambahan
+            </span>
+            <PosIcon :name="showAdditionalCharges ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+          <div v-if="showAdditionalCharges" class="mt-2" :ref="setChargesSection">
+            <PosAdditionalCharges
+              :charges="additionalCharges"
+              :disabled="transactionLocked || processing"
+              @add="addCharge"
+              @update="updateCharge"
+              @remove="removeCharge"
             />
           </div>
-        </div>
-      </div>
-    </BaseTabs>
+        </BaseCard>
+        <!-- TRANSAKSI DITAHAN -->
+        <!-- <BaseCard title="Transaksi Ditahan" icon="clock" class="shadow-sm">
+          <PosHeldTransactions
+            :transactions="heldTransactions"
+            :loading="loadingHeldTransactions"
+            :disabled="processing"
+            @refresh="handleRefreshHeld"
+            @resume="handleResumeSale"
+          />
+        </BaseCard> -->
+        <!-- TRANSAKSI DITAHAN -->
+        <BaseCard class="shadow-sm">
+          <!-- <button type="button" class="flex w-full items-center justify-between text-left" @click="openHeldTransactions"> -->
+          <!-- <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <PosIcon name="clock" :size="14" />
+            Transaksi Ditahan
+          </span> -->
 
+          <!-- <PosIcon name="chevron-right" :size="14" /> -->
+
+          <!-- </button> -->
+
+          <!-- <p class="mt-1 text-[11px] text-slate-500">Lihat dan lanjutkan transaksi yang ditahan.</p> -->
+        </BaseCard>
+      </section>
+
+      <!-- =============================================== -->
+      <!-- KOLOM 3: PANEL PEMBAYARAN                       -->
+      <!-- =============================================== -->
+      <section class="pos-right">
+        <aside class="flex min-w-0 flex-col gap-3 xl:min-h-0 xl:overflow-y-auto xl:pb-1">
+          <!-- <div class="flex justify-end">
+            <button
+              type="button"
+              class="pos-button pos-button-primary pos-button-sm flex w-full items-center justify-between text-left"
+              :disabled="processing"
+              @click="showHeldTransactions = true"
+            >
+              <PosIcon name="clock" :size="14" />
+              Transaksi Ditahan
+              <span class="ml-1">({{ heldTransactions.length }})</span>
+            </button>
+          </div> -->
+          <!-- RINGKASAN -->
+          <BaseCard class="shadow-sm">
+            <div class="mb-2 flex items-center justify-between">
+              <h2 class="text-xs font-bold text-slate-800">Ringkasan</h2>
+              <PosIcon name="receipt" class="text-slate-400" :size="14" />
+            </div>
+            <!-- <div class="flex flex-col items-center justify-center px-3 py-4">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Total</span>
+              <strong class="text-2xl font-black text-primary-600 dark:text-primary-400 tabular-nums tracking-tight">
+                {{ payableTotal.toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }) }}
+              </strong>
+            </div> -->
+            <div class="border-b border-dashed border-slate-300"></div>
+            <PosSummary
+              :subtotal="subtotal"
+              :item-discount="itemDiscount"
+              :transaction-discount="transactionDiscount"
+              :dpp="dpp"
+              :tax="taxAmount"
+              :additional-charges="additionalChargesTotal"
+              :total="grandTotal"
+              :show-total="true"
+            />
+          </BaseCard>
+          <!-- STATUS -->
+          <!-- <BaseCard title="Status Pembayaran" icon="credit-card" class="shadow-sm">
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500">Status transaksi</span>
+              <strong class="text-right text-slate-800">{{ saleStatus }}</strong>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500">Metode pembayaran</span>
+              <strong class="text-right text-slate-800">
+                {{ paymentMethod === 'cash' ? 'Tunai' : paymentMethod }}
+              </strong>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500">Jenis pelunasan</span>
+              <strong class="text-right text-slate-800">{{ settlementLabel }}</strong>
+            </div>
+          </div>
+        </BaseCard> -->
+
+          <!-- TOMBOL BAYAR -->
+          <div class="sticky bottom-0 z-10 mt-auto rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+            <button
+              type="button"
+              class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-3 text-white shadow-md shadow-primary-600/20 transition-all hover:bg-primary-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="!cart.length || processing || isPosted"
+              @click="openTransactionModal"
+            >
+              <span v-if="processing" class="pos-spinner pos-spinner-sm"></span>
+              <template v-else>
+                <PosIcon name="credit-card" :size="20" />
+                <span class="text-base font-extrabold tracking-wide">BAYAR</span>
+                <span class="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold">F12</span>
+              </template>
+            </button>
+
+            <!-- Teks dinamis saat tombol disabled -->
+            <p class="mt-2 text-center text-[11px] text-slate-600">
+              {{ !cart.length ? 'Tambahkan produk untuk membayar' : 'Periksa transaksi sebelum melanjutkan pembayaran' }}
+            </p>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- DOCK -->
     <PosDock
       v-if="dock.visible"
       :open="dock.open"
       :edge="dock.edge"
       :offset="dock.offset"
+      :position="dock.position"
       :items="dockItems"
       @action="onDockAction"
       @toggle="toggleDock"
       @move="onDockMove"
+      @move:corner="onDockCorner"
+      @close="closeDock"
     />
+
+    <PosQuickActions @action="handleQuickAction" />
+
+    <PosModal :open="showTransactionModal" title="Pembayaran Transaksi" @close="handleTransactionModalAction('close')">
+      <ModalTransactions
+        :processing="processing"
+        :is-draft="isDraft"
+        :is-posted="isPosted"
+        :can-checkout="canCheckout"
+        :payable-total="payableTotal"
+        :applied-amount="appliedAmount"
+        :change-amount="changeAmount"
+        :remaining-amount="remainingAmount"
+        :settlement-label="settlementLabel"
+        :settlement-mode="settlementMode"
+        :payment-method="paymentMethod"
+        :payment-amount="paymentAmount"
+        :due-date="dueDate"
+        :due-date-error="dueDateError"
+        :payment-reference-number="paymentReferenceNumber"
+        :payment-confirmed="paymentConfirmed"
+        :bank-name="paymentInfo.bankName"
+        :account-number="paymentInfo.accountNumber"
+        :account-holder="paymentInfo.accountHolder"
+        :qris-image-url="paymentInfo.qrisImageUrl"
+        :needs-buyer-info="needsBuyerInfo"
+        :buyer-name="buyerName"
+        :buyer-phone="buyerPhone"
+        :collateral-note="collateralNote"
+        :on-update-settlement-mode="setSettlementMode"
+        :on-update-payment-method="setPaymentMethod"
+        :on-update-payment-amount="handlePaymentAmount"
+        :on-update-due-date="setDueDate"
+        :on-update-reference-number="setPaymentReferenceNumber"
+        :on-update-payment-confirmed="setPaymentConfirmed"
+        :on-update-buyer-name="handleBuyerNameUpdate"
+        :on-update-buyer-phone="handleBuyerPhoneUpdate"
+        :on-update-collateral-note="handleCollateralNoteUpdate"
+        :on-exact="handleExactPayment"
+        :on-reset="handleResetPayment"
+        @select="handleTransactionModalAction"
+      />
+    </PosModal>
+    <PosModal :open="showHeldTransactions" title="Transaksi Ditahan" @close="showHeldTransactions = false">
+      <div class="h-full overflow-y-auto p-3 sm:p-4">
+        <PosHeldTransactions
+          :transactions="heldTransactions"
+          :loading="loadingHeldTransactions"
+          :disabled="processing"
+          @refresh="handleRefreshHeld"
+          @resume="handleResumeHeldSale"
+        />
+      </div>
+    </PosModal>
   </div>
 </template>

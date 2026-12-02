@@ -1,7 +1,7 @@
 import { apiGet, apiPost, apiPut, apiDelete } from '@/core/api/request'
 import type { Customer, CustomerPayload, CustomerListData, CustomerSearchParams } from '../types/customer'
 
-const BASE_URL = '/pharmacy/customer-api-pos'
+const BASE_URL = '/master/customer-api-pos'
 
 export const customerService = {
   getAll(params: CustomerSearchParams = {}): Promise<CustomerListData> {
