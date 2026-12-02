@@ -12,6 +12,7 @@ const MAX_ADDITIONAL_CHARGES = 10
 
 export interface PosAdjustmentsOptions {
   taxRate?: number
+  ensureEditable?: () => void
 }
 
 // =============================================================
@@ -45,6 +46,8 @@ export function usePosAdjustments(options: PosAdjustmentsOptions = {}) {
   // =========================================================
 
   function setTransactionDiscount(mode: DiscountMode, value: number): void {
+    options.ensureEditable?.()
+
     if (!Number.isFinite(value) || value < 0) {
       throw new Error('Nilai diskon transaksi tidak valid.')
     }
@@ -59,6 +62,8 @@ export function usePosAdjustments(options: PosAdjustmentsOptions = {}) {
   // =========================================================
 
   function setTax(mode: TaxMode, value: number): void {
+    options.ensureEditable?.()
+
     if (!Number.isFinite(value) || value < 0) {
       throw new Error('Nilai pajak tidak valid.')
     }
@@ -72,6 +77,8 @@ export function usePosAdjustments(options: PosAdjustmentsOptions = {}) {
   // =========================================================
 
   function addAdditionalCharge(charge: PosAdditionalCharge): void {
+    options.ensureEditable?.()
+
     if (additionalCharges.value.length >= MAX_ADDITIONAL_CHARGES) {
       throw new Error(`Maksimal ${MAX_ADDITIONAL_CHARGES} biaya tambahan.`)
     }
@@ -96,6 +103,8 @@ export function usePosAdjustments(options: PosAdjustmentsOptions = {}) {
   }
 
   function updateAdditionalCharge(id: string, changes: Partial<PosAdditionalCharge>): void {
+    options.ensureEditable?.()
+
     const index = additionalCharges.value.findIndex((item) => item.id === id)
 
     if (index === -1) return
@@ -123,10 +132,14 @@ export function usePosAdjustments(options: PosAdjustmentsOptions = {}) {
   }
 
   function removeAdditionalCharge(id: string): void {
+    options.ensureEditable?.()
+
     additionalCharges.value = additionalCharges.value.filter((item) => item.id !== id)
   }
 
   function clearAdditionalCharges(): void {
+    options.ensureEditable?.()
+
     additionalCharges.value = []
   }
 
