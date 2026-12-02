@@ -34,7 +34,7 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   const selectedCustomerId = ref<number | null>(null)
-  const notes = ref('')
+  const notesState = ref('')
 
   const processing = ref(false)
 
@@ -135,10 +135,18 @@ export function usePos(options: UsePosOptions) {
 
     if (currentSale.value) {
       throw new Error(
-        'Item dan penyesuaian harga draft tersimpan tidak dapat diubah karena server belum menyediakan endpoint pembaruan draft.'
+        'Item, pelanggan, catatan, dan penyesuaian harga draft tersimpan tidak dapat diubah karena server belum menyediakan endpoint pembaruan draft.'
       )
     }
   }
+
+  const notes = computed({
+    get: () => notesState.value,
+    set: (value: string) => {
+      ensureDraftMutable()
+      notesState.value = value
+    },
+  })
 
   // =========================================================
   // CART COMPOSABLE
@@ -388,7 +396,7 @@ export function usePos(options: UsePosOptions) {
   // =========================================================
 
   function setCustomer(customerId: number | string | null): void {
-    ensureEditable()
+    ensureDraftMutable()
 
     if (customerId === null || customerId === '') {
       selectedCustomerId.value = null
