@@ -1,1 +1,0 @@
-<template lang="ts"></template>
