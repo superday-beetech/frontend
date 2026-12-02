@@ -565,15 +565,66 @@ export function usePosSale(options: PosSaleOptions) {
       paymentData,
     })
 
-    if (fingerprint !== checkoutFingerprint || !checkoutIdempotencyKey) {
-      checkoutFingerprint = fingerprint
-      checkoutIdempotencyKey = uuidv4()
+    if (fingerprint === checkoutFingerprint && checkoutIdempotencyKey) {
+      return checkoutIdempotencyKey
+    }
+
+    const storageKey = `acn:pos:checkout:${payload.reservation_key}`
+
+    try {
+      const stored = localStorage.getItem(storageKey)
+
+      if (stored) {
+        const parsed = JSON.parse(stored) as {
+          fingerprint?: unknown
+          key?: unknown
+        }
+
+        if (
+          parsed.fingerprint === fingerprint &&
+          typeof parsed.key === 'string' &&
+          parsed.key.trim() !== ''
+        ) {
+          checkoutFingerprint = fingerprint
+          checkoutIdempotencyKey = parsed.key
+          return checkoutIdempotencyKey
+        }
+      }
+    } catch {
+      // Fallback ke state memory jika storage tidak tersedia/rusak.
+    }
+
+    checkoutFingerprint = fingerprint
+    checkoutIdempotencyKey = uuidv4()
+
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          fingerprint,
+          key: checkoutIdempotencyKey,
+        })
+      )
+    } catch {
+      // Server tetap memvalidasi Idempotency-Key; fallback hanya bertahan di memory.
     }
 
     return checkoutIdempotencyKey
   }
 
-  function clearCheckoutIdempotency(): void {
+  function clearCheckoutIdempotency(reservation?: string): void {
+    const storageKey = reservation
+      ? `acn:pos:checkout:${reservation}`
+      : ''
+
+    if (storageKey) {
+      try {
+        localStorage.removeItem(storageKey)
+      } catch {
+        // State memory tetap dibersihkan.
+      }
+    }
+
     checkoutFingerprint = ''
     checkoutIdempotencyKey = ''
   }
@@ -617,7 +668,7 @@ export function usePosSale(options: PosSaleOptions) {
 
       options.isResumedSale.value = false
 
-      clearCheckoutIdempotency()
+      clearCheckoutIdempotency(payload.reservation_key)
 
       retireCurrentReservation()
 
