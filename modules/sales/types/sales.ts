@@ -25,6 +25,18 @@ export interface PosAdditionalCharge {
   amount: number
 }
 
+/** Bentuk biaya tambahan yang dikembalikan API penjualan. */
+export interface SaleAdditionalCharge {
+  id: number
+  sale_id: number
+  type: AdditionalChargeType
+  label: string
+  description?: string | null
+  amount: NumericValue
+  created_at?: string
+  updated_at?: string
+}
+
 export interface CreateSalePayload {
   sale_number: string
   reservation_key: string
@@ -71,6 +83,8 @@ export interface SaleItem {
   product_name?: string
   sku?: string
   barcode?: string | null
+  unit_name?: string
+  unit_abbreviation?: string
   batch_number?: string | null
   expired_at?: string | null
   notes?: string | null
@@ -109,6 +123,8 @@ export interface Sale {
   notes?: string | null
 
   items?: SaleItem[]
+  additional_charges?: SaleAdditionalCharge[]
+  additional_charges_total?: NumericValue
   created_at?: string
   updated_at?: string
 }
