@@ -8,7 +8,7 @@ defineProps<{
 
 <template>
   <div
-    class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs transition-colors duration-300"
+    class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs transition-colors duration-300"
   >
     <div
       v-if="title || $slots.header || $slots.actions"

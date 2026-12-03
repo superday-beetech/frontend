@@ -10,3 +10,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+declare module 'sortablejs' {
+  import Sortable from 'sortablejs/index'
+  export default Sortable
+  export * from 'sortablejs/index'
+}

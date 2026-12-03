@@ -1,28 +1,75 @@
-import axios from 'axios'
+import axios, { type AxiosError } from 'axios'
 import { env } from '@/core/config/env'
+import { normalizeError } from '@/core/api/errors'
 
-// Autentikasi web = SESSION COOKIE (HttpOnly, diatur backend). Tidak ada token di JavaScript.
-// Token Bearer hanya untuk klien mobile (Flutter) dan tidak dipakai di sini.
-//
-// CSRF (CodeIgniter 4, CSRFProtection = 'cookie'): CI4 menaruh token di cookie yang bisa dibaca JS;
-// axios menyalinnya ke header pada request non-GET. Nama di bawah HARUS sama dengan
-// Config\Security::$cookieName dan $headerName di backend.
+declare module 'axios' {
+  interface AxiosError {
+    userMessage?: string | null
+  }
+}
+
+let csrfToken: string | null = null
+let csrfRequest: Promise<string> | null = null
+
+function readMetaCsrfToken(): string | null {
+  return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? null
+}
+
+async function getCsrfToken(): Promise<string> {
+  const metaToken = readMetaCsrfToken()
+  if (metaToken) {
+    csrfToken = metaToken
+    return metaToken
+  }
+  if (csrfToken) return csrfToken
+
+  if (!csrfRequest) {
+    csrfRequest = axios
+      .get('/csrf', {
+        baseURL: env.apiBaseUrl,
+        withCredentials: true,
+        headers: {
+          Accept: 'application/json, application/problem+json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      })
+      .then((response) => {
+        const token = response.data?.csrf_token
+        if (typeof token !== 'string' || !token) {
+          throw new Error('CSRF token tidak ditemukan pada respons backend.')
+        }
+        csrfToken = token
+        return token
+      })
+      .finally(() => {
+        csrfRequest = null
+      })
+  }
+
+  return csrfRequest
+}
+
 export const http = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15000,
   withCredentials: true,
-  withXSRFToken: true,
-  xsrfCookieName: 'csrf_cookie_name',
-  xsrfHeaderName: 'X-CSRF-TOKEN',
   headers: {
-    Accept: 'application/json',
+    Accept: 'application/json, application/problem+json',
     'Content-Type': 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
   },
 })
 
-// --- Penanganan 401 tanpa full page reload ---------------------------------
-// Handler didaftarkan dari lapisan app (app/plugins/http.ts) supaya core tidak bergantung ke router/store.
+http.interceptors.request.use(async (config) => {
+  const method = (config.method ?? 'get').toLowerCase()
+  if (!['get', 'head', 'options'].includes(method)) {
+    const token = await getCsrfToken()
+    config.headers = config.headers ?? {}
+    config.headers['X-CSRF-TOKEN'] = token
+  }
+  return config
+})
+
 type UnauthorizedHandler = () => void
 let unauthorizedHandler: UnauthorizedHandler | null = null
 
@@ -30,17 +77,30 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   unauthorizedHandler = handler
 }
 
-// 401 pada endpoint login = kredensial salah; pada /auth/me = belum login. Keduanya bukan sesi kedaluwarsa.
 const AUTH_PROBE_PATHS = ['/auth/login', '/auth/me']
 
 http.interceptors.response.use(
-  (response) => response,
-  (error: unknown) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const url = error.config?.url ?? ''
-      const isAuthProbe = AUTH_PROBE_PATHS.some((path) => url.includes(path))
-      if (!isAuthProbe) unauthorizedHandler?.()
+  (response) => {
+    if (response.config.url?.includes('/auth/login')) {
+      csrfToken = null
     }
+    return response
+  },
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response) {
+      const status = error.response.status
+
+      // 1. Tangani 401 (Unauthorized)
+      if (status === 401) {
+        const url = error.config?.url ?? ''
+        const isAuthProbe = AUTH_PROBE_PATHS.some((path) => url.includes(path))
+        if (!isAuthProbe) unauthorizedHandler?.()
+      }
+
+      // 2. Normalisasi pesan error (RFC 9457 / format lama)
+      ;(error as AxiosError).userMessage = normalizeError(error.response).message
+    }
+
     return Promise.reject(error)
   }
 )

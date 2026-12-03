@@ -13,8 +13,13 @@ let nextId = 1
 export function useToast() {
   function show(type: ToastItem['type'], title: string, message?: string, duration = 3500) {
     const id = nextId++
+
     toasts.value.push({ id, type, title, message })
-    setTimeout(() => remove(id), duration)
+
+    // duration 0 = Toast tetap tampil sampai dihapus manual
+    if (duration > 0) {
+      setTimeout(() => remove(id), duration)
+    }
   }
 
   function remove(id: number) {
@@ -24,9 +29,9 @@ export function useToast() {
   return {
     toasts,
     remove,
-    success: (title: string, msg?: string) => show('success', title, msg === 'success' ? undefined : msg),
-    error: (title: string, msg?: string) => show('error', title, msg === 'error' ? undefined : msg, 5000),
-    warning: (title: string, msg?: string) => show('warning', title, msg === 'warning' ? undefined : msg),
-    info: (title: string, msg?: string) => show('info', title, msg === 'info' ? undefined : msg),
+    success: (title: string, msg?: string) => show('success', title, msg),
+    error: (title: string, msg?: string, duration = 6000) => show('error', title, msg, duration),
+    warning: (title: string, msg?: string) => show('warning', title, msg),
+    info: (title: string, msg?: string) => show('info', title, msg),
   }
 }

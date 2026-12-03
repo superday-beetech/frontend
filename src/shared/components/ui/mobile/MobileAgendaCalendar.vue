@@ -195,7 +195,11 @@ const handleTouchEnd = (e: TouchEvent) => {
   const touchEndX = e.changedTouches[0]?.screenX ?? 0
   const diff = touchStartX.value - touchEndX
   if (Math.abs(diff) > 50) {
-    diff > 0 ? nextMonth() : prevMonth()
+    if (diff > 0) {
+      nextMonth()
+    } else {
+      prevMonth()
+    }
   }
 }
 </script>

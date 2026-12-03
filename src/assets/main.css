@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import './pharmacy-compat.css';
 
 /* Definisikan variant dark untuk Tailwind v4 */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -7,9 +6,13 @@
 @theme {
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-300: #93c5fd;
   --color-primary-500: #3b82f6;
   --color-primary-600: #2563eb;
   --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --color-primary-900: #1e3a8a;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
@@ -66,6 +69,6 @@
 ::-webkit-scrollbar-thumb:hover {
   @apply bg-slate-400 dark:bg-slate-600;
 }
-*:focus-visible {
-  @apply outline-none ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-slate-950;
-}
+/* *:focus-visible {
+  @apply outline-none ring-2 ring-primary-200 ring-offset-2 dark:ring-offset-slate-950;
+} */
