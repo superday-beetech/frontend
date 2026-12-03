@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { X, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
-import { useAuthStore } from '@/modules/auth'
+import { useNavigationStore } from '@/modules/navigation'
 import { useLayout } from '@/app/layouts/useLayout'
 import SidebarTreeItem from './SidebarTreeItem.vue'
 
-const auth = useAuthStore()
+const navigation = useNavigationStore()
 const { isSidebarMini, isMobileSidebarOpen, toggleSidebarMini, closeMobileSidebar } = useLayout()
+import { useSettingsStore } from '@/shared/stores/settings.store'
+const settings = useSettingsStore()
+const siteName = settings.get('Site.siteName', '')
+const siteNameSub = settings.get('Site.siteNameSub', '')
+const siteNameShort = settings.get('Site.siteNameShort', '')
 </script>
 
 <template>
@@ -24,11 +29,11 @@ const { isSidebarMini, isMobileSidebarOpen, toggleSidebarMini, closeMobileSideba
     >
       <RouterLink to="/" class="flex items-center gap-2.5 overflow-hidden">
         <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white font-bold text-sm shadow-xs">
-          CE
+          {{ siteNameShort }}
         </div>
         <div v-if="!isSidebarMini" class="leading-tight truncate">
-          <div class="text-sm font-bold text-slate-900">Cakra Enterprise</div>
-          <div class="text-[14px] font-medium uppercase tracking-wider text-slate-400">PT Adi Cakra Nata</div>
+          <div class="text-sm font-bold text-slate-900">{{ siteName }}</div>
+          <div class="text-[14px] font-medium uppercase tracking-wider text-slate-400">{{ siteNameSub }}</div>
         </div>
       </RouterLink>
 
@@ -43,7 +48,7 @@ const { isSidebarMini, isMobileSidebarOpen, toggleSidebarMini, closeMobileSideba
 
     <!-- Navigation Tree -->
     <nav class="smooth-scroll flex-1 p-3 space-y-1">
-      <SidebarTreeItem v-for="menu in auth.visibleMenus" :key="menu.id" :item="menu" :mini="isSidebarMini" />
+      <SidebarTreeItem v-for="menu in navigation.visibleSidebar" :key="menu.id" :item="menu" :mini="isSidebarMini" />
     </nav>
 
     <!-- Collapse / Mini Toggle Footer (Desktop) -->

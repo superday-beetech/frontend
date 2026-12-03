@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Bell, CheckCheck, AlertCircle, PackageCheck, Clock } from 'lucide-vue-next'
-
+import { Bell, CheckCheck, AlertCircle, PackageCheck, Clock, X } from 'lucide-vue-next'
 interface AppNotification {
   id: number
   title: string
@@ -118,15 +117,29 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
             {{ unreadCount }} Baru
           </span>
         </div>
-        <button
-          v-if="unreadCount > 0"
-          type="button"
-          @click="markAllAsRead"
-          class="inline-flex items-center gap-1 text-[11px] font-medium text-primary-600 hover:underline cursor-pointer"
-        >
-          <CheckCheck class="w-3.5 h-3.5" />
-          <span>Tandai dibaca</span>
-        </button>
+
+        <div class="flex items-center gap-2">
+          <!-- Tombol Tandai Dibaca (Desktop & HP) -->
+          <button
+            v-if="unreadCount > 0"
+            type="button"
+            @click="markAllAsRead"
+            class="inline-flex items-center gap-1 text-[11px] font-medium text-primary-600 hover:underline cursor-pointer"
+          >
+            <CheckCheck class="w-3.5 h-3.5" />
+            <span>Tandai dibaca</span>
+          </button>
+
+          <!-- Tombol Close (Hanya HP/Tablet < sm) -->
+          <button
+            type="button"
+            @click="isOpen = false"
+            class="flex size-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors sm:hidden cursor-pointer"
+            title="Tutup"
+          >
+            <X class="size-4" />
+          </button>
+        </div>
       </div>
 
       <div class="smooth-scroll max-h-72 divide-y divide-slate-100">

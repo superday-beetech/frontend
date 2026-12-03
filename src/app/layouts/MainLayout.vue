@@ -4,6 +4,8 @@ import AppTopbar from '@/app/layouts/components/AppTopbar.vue'
 import AppFooter from '@/app/layouts/components/AppFooter.vue'
 import QuickDrawer from '@/app/layouts/components/QuickDrawer.vue'
 import FloatingChatButton from '@/app/layouts/components/FloatingChatButton.vue'
+import { useSettingsStore } from '@/shared/stores/settings.store'
+const settings = useSettingsStore()
 </script>
 
 <template>
@@ -38,6 +40,6 @@ import FloatingChatButton from '@/app/layouts/components/FloatingChatButton.vue'
     <QuickDrawer />
 
     <!-- Floating Chat Bantuan Otomatis -->
-    <FloatingChatButton />
+    <FloatingChatButton v-if="settings.get('Setting.Chat', false)" />
   </div>
 </template>

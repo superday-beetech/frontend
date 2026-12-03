@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router'
 import { ChevronDown } from 'lucide-vue-next'
 import type { DynamicMenu } from '@/modules/auth'
 import { useLayout } from '@/app/layouts/useLayout'
-import { resolveMenuIcon } from '@/app/layouts/menu-icons'
+// import { resolveMenuIcon } from '@/app/layouts/menu-icons'
+import { getLucideIcon } from '@/shared/composables/useLucideIcon'
 
 const props = withDefaults(
   defineProps<{
@@ -49,7 +50,7 @@ watch(
   }
 )
 
-const iconComponent = computed(() => resolveMenuIcon(props.item.icon))
+const iconComponent = computed(() => getLucideIcon(props.item.icon))
 
 // KUNCI: Padding konsisten agar teks child dan parent lurus sejajar
 const paddingLeftStyle = computed(() => {
