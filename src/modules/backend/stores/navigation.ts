@@ -7,7 +7,6 @@ import { navigationApi } from '../api/navigation.api'
 
 import type {
   NavigationMenu,
-  NavigationGroups,
   MenuPosition,
   MenuSection,
   MenuFormPayload,
@@ -16,7 +15,7 @@ import type {
   RouteRegistrySaveItem,
 } from '../types/navigation'
 
-export const useNavigationStore = defineStore('navigation', () => {
+export const useAdminNavigation = defineStore('admin-navigation', () => {
   // ---------------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------------
@@ -36,35 +35,24 @@ export const useNavigationStore = defineStore('navigation', () => {
   // Getters
   // ---------------------------------------------------------------------------
 
-  const menuTree = computed(() => buildMenuTree(Array.isArray(menus.value) ? menus.value : []))
+  const menuTree = computed(() => buildMenuTree(menus.value))
 
   // ---------------------------------------------------------------------------
   // Menu helpers
   // ---------------------------------------------------------------------------
 
-  function buildMenuTree(
-    items: NavigationMenu[] = [],
-    parentId = '0',
-    ancestors = new Set<string>()
-  ): NavigationMenu[] {
-    const source = Array.isArray(items) ? items : []
-
-    return source
+  function buildMenuTree(items: NavigationMenu[], parentId = '0'): NavigationMenu[] {
+    return items
       .filter((item) => {
         const itemParent = item.parent_id === null || item.parent_id === undefined || item.parent_id === '' ? '0' : String(item.parent_id)
-        return itemParent === parentId && !ancestors.has(String(item.id))
+
+        return itemParent === parentId
       })
       .sort((a, b) => Number(a.sequence ?? 0) - Number(b.sequence ?? 0))
-      .map((item) => {
-        const id = String(item.id)
-        const nextAncestors = new Set(ancestors)
-        nextAncestors.add(id)
-
-        return {
-          ...item,
-          children: buildMenuTree(source, id, nextAncestors),
-        }
-      })
+      .map((item) => ({
+        ...item,
+        children: buildMenuTree(items, String(item.id)),
+      }))
   }
 
   function flattenMenuTree(items: NavigationMenu[]): NavigationMenu[] {
@@ -98,16 +86,13 @@ export const useNavigationStore = defineStore('navigation', () => {
   }
 
   function applyNavigation(payload: Awaited<ReturnType<typeof navigationApi.getNavigation>>): void {
-    const data = payload && typeof payload === 'object' ? payload : ({} as NavigationGroups)
+    position.value = payload.position ?? position.value
+    section.value = payload.section ?? section.value
+    title.value = payload.title ?? 'Manajemen Navigasi'
 
-    position.value = data.position ?? position.value
-    section.value = data.section ?? section.value
-    title.value = typeof data.title === 'string' ? data.title : 'Manajemen Navigasi'
+    menus.value = Array.isArray(payload.menus) ? payload.menus : []
 
-    menus.value = Array.isArray(data.menus) ? data.menus : []
-    roles.value = Array.isArray(data.roles)
-      ? data.roles.filter((role): role is string => typeof role === 'string' && role.trim() !== '')
-      : []
+    roles.value = Array.isArray(payload.roles) ? payload.roles : []
   }
 
   // ---------------------------------------------------------------------------

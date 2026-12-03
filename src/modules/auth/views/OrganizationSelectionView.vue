@@ -1,108 +1,130 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { Building2, Check, LoaderCircle, RefreshCw } from 'lucide-vue-next'
-import { useOrganizationStore } from '../stores/organization.store'
-import { useToast } from '@/shared/composables/useToast'
+import { useOrganizationSelection } from '../mocks/useOrganizationSelection'
 
-const router = useRouter()
-const organization = useOrganizationStore()
-const toast = useToast()
-const selectedId = ref<number | null>(null)
+import { Building2, Check, Network, LoaderCircle, AlertCircle } from 'lucide-vue-next'
 
-onMounted(async () => {
-  if (!organization.initialized) {
-    try {
-      await organization.initialize()
-    } catch {
-      // Pesan error ditampilkan dari state store.
-    }
-  }
-})
+const props = defineProps<{
+  onSelected?: () => void
+}>()
 
-async function selectOrganization(id: number) {
-  if (organization.switching) return
-  selectedId.value = id
-
-  try {
-    await organization.switchOrganization(id)
-    toast.success('Workspace berhasil dipilih.')
-    await router.replace({ name: 'Dashboard' })
-  } catch (error) {
-    toast.error(
-      'Gagal memilih workspace',
-      error instanceof Error ? error.message : 'Terjadi kesalahan saat memilih workspace.',
-    )
-  } finally {
-    selectedId.value = null
-  }
-}
-
-async function reloadOrganizations() {
-  try {
-    await organization.initialize(true)
-  } catch {
-    // Error disediakan oleh store.
-  }
-}
+const { organizationStore, activeOrganizationId, selectOrganization, initialize } = useOrganizationSelection(() => props.onSelected?.())
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
-    <section class="w-full max-w-2xl">
-      <header class="mb-8 text-center">
-        <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary-600 text-white shadow-lg shadow-primary-600/20">
-          <Building2 class="size-7" />
+  <!-- LOADING STATE -->
+  <div v-if="organizationStore.loading" class="flex flex-col items-center justify-center py-16">
+    <LoaderCircle class="size-8 animate-spin text-primary-600" />
+    <p class="mt-3 text-sm text-slate-500 dark:text-slate-400">Memuat daftar Ruang Kerja...</p>
+  </div>
+
+  <!-- ERROR STATE -->
+  <div
+    v-else-if="organizationStore.errorMessage"
+    class="flex items-center justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+  >
+    <div class="flex items-center gap-2">
+      <AlertCircle class="size-5 shrink-0" />
+      <span>{{ organizationStore.errorMessage }}</span>
+    </div>
+    <button
+      type="button"
+      class="shrink-0 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-900/50"
+      @click="initialize(true)"
+    >
+      Coba Lagi
+    </button>
+  </div>
+
+  <!-- EMPTY STATE -->
+  <div
+    v-else-if="!organizationStore.hasOrganizations"
+    class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900"
+  >
+    <Building2 class="mx-auto size-12 text-slate-300 dark:text-slate-600" />
+    <h5 class="mt-4 text-lg font-semibold text-slate-800 dark:text-slate-100">Belum Ada Workspace</h5>
+    <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Akun Anda belum memiliki membership Workspace yang aktif.</p>
+  </div>
+
+  <!-- ORGANIZATIONS LIST -->
+  <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div
+      v-for="org in organizationStore.availableOrganizations"
+      :key="org.organization_id"
+      class="flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all hover:shadow-md dark:bg-slate-900"
+      :class="
+        org.organization_id === activeOrganizationId
+          ? 'border-emerald-400 ring-1 ring-emerald-400/20 dark:border-emerald-600'
+          : 'border-slate-200 dark:border-slate-800'
+      "
+    >
+      <div class="flex-1 p-5">
+        <div class="flex items-start gap-4">
+          <!-- ICON -->
+          <div class="rounded-xl bg-sky-50 p-3 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
+            <Building2 class="size-7" />
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <!-- NAME & ACTIVE BADGE -->
+            <div class="flex items-start justify-between gap-2">
+              <h5 class="truncate text-base font-semibold text-slate-800 dark:text-slate-100">
+                {{ org.organization_name }}
+              </h5>
+              <span
+                v-if="org.organization_id === activeOrganizationId"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400"
+              >
+                <Check class="size-3" />
+                Aktif
+              </span>
+            </div>
+
+            <!-- CODE -->
+            <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {{ org.organization_code }}
+            </div>
+
+            <!-- MEMBERSHIP -->
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
+              <span
+                class="rounded-full bg-primary-50 px-2.5 py-0.5 text-[10px] font-semibold text-primary-700 dark:bg-primary-950/50 dark:text-primary-400"
+              >
+                {{ org.membership_role }}
+              </span>
+              <span
+                v-if="org.is_default"
+                class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+              >
+                Default
+              </span>
+            </div>
+
+            <!-- UNIT -->
+            <div v-if="org.unit_name" class="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <Network class="size-3.5 shrink-0" />
+              <span class="truncate">{{ org.unit_name }}</span>
+            </div>
+          </div>
         </div>
-        <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary-600">Cakra Enterprise</p>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Pilih Workspace</h1>
-        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          Pilih organisasi yang akan digunakan untuk melanjutkan.
-        </p>
-      </header>
-
-      <div v-if="organization.loading" class="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-        <LoaderCircle class="size-5 animate-spin text-primary-600" />
-        Memuat daftar organisasi...
       </div>
 
-      <div v-else-if="organization.errorMessage" class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
-        <p class="font-semibold">Daftar organisasi tidak dapat dimuat.</p>
-        <p class="mt-1">{{ organization.errorMessage }}</p>
-        <button type="button" class="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200" @click="reloadOrganizations">
-          <RefreshCw class="size-3.5" /> Coba lagi
-        </button>
-      </div>
-
-      <div v-else-if="!organization.hasOrganizations" class="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-        <Building2 class="mx-auto size-9 text-slate-300" />
-        <h2 class="mt-3 text-base font-semibold text-slate-800 dark:text-slate-100">Belum ada workspace</h2>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Akun Anda belum terhubung ke organisasi mana pun. Hubungi administrator untuk mendapatkan akses.
-        </p>
-      </div>
-
-      <div v-else class="grid gap-3 sm:grid-cols-2">
+      <!-- ACTION BUTTON -->
+      <div class="border-t border-slate-100 p-3 dark:border-slate-800">
         <button
-          v-for="item in organization.availableOrganizations"
-          :key="item.organization_id"
           type="button"
-          class="flex min-h-28 items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-primary-400 hover:shadow-md disabled:cursor-wait disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-primary-500"
-          :disabled="organization.switching"
-          @click="selectOrganization(item.organization_id)"
+          class="flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          :class="
+            org.organization_id === activeOrganizationId
+              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-400'
+              : 'bg-primary-600 text-white hover:bg-primary-700'
+          "
+          :disabled="organizationStore.switching || org.organization_id === activeOrganizationId"
+          @click="selectOrganization(org.organization_id)"
         >
-          <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
-            <LoaderCircle v-if="selectedId === item.organization_id" class="size-5 animate-spin" />
-            <Building2 v-else class="size-5" />
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ item.organization_name }}</span>
-            <span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">{{ item.membership_role }}</span>
-            <span v-if="item.unit_name" class="mt-1 block truncate text-xs text-slate-400">{{ item.unit_name }}</span>
-          </span>
-          <Check v-if="organization.activeOrganization?.id === item.organization_id" class="size-4 shrink-0 text-primary-600" />
+          <Check v-if="org.organization_id === activeOrganizationId" class="size-4" />
+          {{ org.organization_id === activeOrganizationId ? 'Workspace Aktif' : 'Gunakan Workspace Ini' }}
         </button>
       </div>
-    </section>
-  </main>
+    </div>
+  </div>
 </template>

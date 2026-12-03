@@ -17,6 +17,7 @@ export interface DynamicMenu {
   name: string
   component_key: string | null
   icon?: string
+  description?: string
   permissions?: string[]
   children?: DynamicMenu[]
 }
@@ -26,18 +27,10 @@ export interface LoginPayload {
   password: string
 }
 
-/** Kontrak `GET /auth/me` (lihat AUTH.md). */
-/* export interface SessionContext {
-  user: AuthUser
-  permissions: string[]
-  menus: DynamicMenu[]
-} */
-
 export interface SessionContext extends AuthUser {
   permissions: string[]
   is_superadmin: boolean
   groups: string[]
-  menus: DynamicMenu[]
 }
 
 export interface AvailableOrganization {

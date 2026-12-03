@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useNavigationStore } from '../stores/navigation'
+import { useAdminNavigation } from '../stores/navigation'
 import type { NavigationMenu, MenuFormPayload, MenuPosition, MenuSection } from '../types/navigation'
 
 // ── KOMPONEN & COMPOSABLES KUSTOM ──
@@ -21,7 +21,7 @@ const props = defineProps<{
   onSaved?: () => void | Promise<void>
 }>()
 
-const store = useNavigationStore()
+const store = useAdminNavigation()
 const modalStore = useModal()
 const toast = useToast()
 
@@ -200,18 +200,64 @@ async function submit() {
     </div>
 
     <!-- Hak Akses Group -->
+
     <div>
-      <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hak Akses Group</label>
-      <div v-if="roles.length === 0" class="text-xs text-slate-400">Belum ada group tersedia.</div>
-      <div v-else class="grid grid-cols-2 gap-2">
-        <label v-for="role in roles" :key="role" class="flex items-center gap-2 text-sm cursor-pointer">
-          <input
-            v-model="form.groups"
-            type="checkbox"
-            :value="role"
-            class="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-          />
-          <span class="text-slate-700 dark:text-slate-300">{{ role }}</span>
+      <div class="mb-2.5 flex items-center justify-between">
+        <label class="text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-300">Hak Akses Group</label>
+        <span
+          v-if="form.groups.length"
+          class="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-400"
+        >
+          {{ form.groups.length }} dipilih
+        </span>
+      </div>
+
+      <div
+        v-if="roles.length === 0"
+        class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-5 text-center dark:border-slate-700 dark:bg-slate-800/40"
+      >
+        <p class="text-xs text-slate-400">Belum ada group tersedia.</p>
+      </div>
+
+      <div v-else class="grid grid-cols-2 gap-2.5">
+        <label
+          v-for="role in roles"
+          :key="role"
+          class="group relative flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-all duration-200"
+          :class="
+            form.groups.includes(role)
+              ? 'border-primary-500 bg-primary-50/70 shadow-sm shadow-primary-500/5 dark:border-primary-500/70 dark:bg-primary-500/10'
+              : 'border-slate-200 bg-white hover:border-primary-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-primary-500/50 dark:hover:bg-slate-800'
+          "
+        >
+          <input v-model="form.groups" type="checkbox" :value="role" class="peer sr-only" />
+
+          <span
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500/30 peer-focus-visible:ring-offset-2"
+            :class="
+              form.groups.includes(role)
+                ? 'border-primary-600 bg-primary-600 text-white'
+                : 'border-slate-300 bg-white text-transparent group-hover:border-primary-400 dark:border-slate-600 dark:bg-slate-900'
+            "
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              class="h-3.5 w-3.5 transition-transform duration-200"
+              :class="form.groups.includes(role) ? 'scale-100' : 'scale-50'"
+            >
+              <path d="M4.5 10.5L8 14L15.5 6.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+
+          <span
+            class="min-w-0 truncate text-xs font-semibold transition-colors"
+            :class="form.groups.includes(role) ? 'text-primary-700 dark:text-primary-300' : 'text-slate-600 dark:text-slate-300'"
+          >
+            {{ role }}
+          </span>
+
+          <span v-if="form.groups.includes(role)" class="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary-500" />
         </label>
       </div>
     </div>

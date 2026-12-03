@@ -1,7 +1,8 @@
 import { apiGet, apiPost } from '@/core/api/request'
 import type { AvailableOrganization, OrganizationContext } from '../types'
 
-const BASE_URL = '/organization/organization-context'
+// Backend module: Modules/Core
+const BASE_URL = '/core/organization-context'
 
 export const organizationApi = {
   getAvailable(): Promise<AvailableOrganization[]> {
@@ -12,9 +13,10 @@ export const organizationApi = {
     return apiGet(`${BASE_URL}/index-context`)
   },
 
-  switchOrganization(organizationId: number): Promise<OrganizationContext> {
+  switchOrganization(organizationId: number, unitId?: number): Promise<OrganizationContext> {
     return apiPost(`${BASE_URL}/switch-organization`, {
       organization_id: organizationId,
+      ...(unitId !== undefined ? { unit_id: unitId } : {}),
     })
   },
 

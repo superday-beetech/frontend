@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { useNavigationStore } from '../stores/navigation'
+import { useAdminNavigation } from '../stores/navigation'
 import type { MenuHierarchy, MenuPosition, MenuSection, NavigationMenu } from '../types/navigation'
 
 import MenuTreeItem from '../components/MenuTreeItem.vue'
@@ -17,7 +17,7 @@ import { useConfirm } from '@/shared/composables/useConfirm'
 import { useToast } from '@/shared/composables/useToast'
 import { Plus, Route, GripVertical, Menu as MenuIcon, AlertCircle } from 'lucide-vue-next'
 
-const store = useNavigationStore()
+const store = useAdminNavigation()
 const modalStore = useModal()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -45,7 +45,7 @@ const sectionOptions: { label: string; value: MenuSection }[] = [
 
 // ── State ──
 const treeContainer = ref<HTMLElement | null>(null)
-const menuItems = computed<NavigationMenu[]>(() => Array.isArray(store.menus) ? store.menus : [])
+const menuItems = computed<NavigationMenu[]>(() => (Array.isArray(store.menus) ? store.menus : []))
 const menuCount = computed(() => menuItems.value.length)
 const activeCount = computed(() => menuItems.value.filter((menu) => menu.is_active === '1').length)
 // ── Preferences ──

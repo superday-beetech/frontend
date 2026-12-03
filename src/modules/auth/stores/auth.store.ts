@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+
 import { getErrorStatus } from '@/core/api/errors'
 import { authApi } from '../api/auth.api'
+import { can } from '../utils/permissions'
 import { useOrganizationStore } from './organization.store'
-import { can, filterMenus } from '../utils/permissions'
-import type { AuthUser, DynamicMenu, LoginPayload } from '../types'
+
+import type { AuthUser, LoginPayload } from '../types'
 
 /**
  * Status login ditentukan oleh session server (cookie HttpOnly).
@@ -14,8 +16,6 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
   const permissions = ref<string[]>([])
   const isSuperadmin = ref(false)
-  const menus = ref<DynamicMenu[]>([])
-  const isRoutesLoaded = ref(false)
   const isSessionChecked = ref(false)
 
   const isAuthenticated = computed(() => user.value !== null)
@@ -24,9 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
     return can(permissions.value, permission)
   }
 
-  const visibleMenus = computed(() => filterMenus(menus.value, hasPermission))
-
-  async function fetchSessionContext() {
+  async function fetchSessionContext(): Promise<void> {
     const context = await authApi.getSessionContext()
 
     user.value = {
@@ -39,9 +37,9 @@ export const useAuthStore = defineStore('auth', () => {
       updated_at: context.updated_at,
     }
 
-    permissions.value = context.permissions
+    permissions.value = Array.isArray(context.permissions) ? context.permissions : []
+
     isSuperadmin.value = context.is_superadmin
-    menus.value = context.menus ?? []
   }
 
   /**
@@ -49,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
    * 401 berarti belum login.
    * Error jaringan/server lainnya diteruskan ke pemanggil.
    */
-  async function restoreSession() {
+  async function restoreSession(): Promise<void> {
     try {
       await fetchSessionContext()
       isSessionChecked.value = true
@@ -64,31 +62,41 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(payload: LoginPayload) {
+  /**
+   * Login menggunakan session server.
+   * Konteks organisasi akan diinisialisasi oleh Router Guard
+   * setelah autentikasi berhasil.
+   */
+  async function login(payload: LoginPayload): Promise<void> {
+    // Hindari state organisasi lama terbawa ke sesi login baru.
+    useOrganizationStore().reset()
+
     await authApi.login(payload)
 
-    isRoutesLoaded.value = false
     await fetchSessionContext()
+
     isSessionChecked.value = true
   }
 
   /**
-   * Membersihkan state lokal tanpa memanggil API.
+   * Membersihkan state lokal autentikasi dan organisasi.
    */
-  function clearSession() {
+  function clearSession(): void {
     user.value = null
     permissions.value = []
     isSuperadmin.value = false
-    menus.value = []
-    isRoutesLoaded.value = false
+
     useOrganizationStore().reset()
   }
 
-  async function logout() {
+  /**
+   * Logout dari server dan bersihkan state lokal.
+   */
+  async function logout(): Promise<void> {
     try {
       await authApi.logout()
-    } catch {
-      // Tetap bersihkan state lokal jika API logout gagal.
+    } catch (error) {
+      console.error('[Auth] Logout request failed:', error)
     } finally {
       clearSession()
       isSessionChecked.value = true
@@ -99,12 +107,11 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     permissions,
     isSuperadmin,
-    menus,
-    visibleMenus,
-    isRoutesLoaded,
     isSessionChecked,
     isAuthenticated,
+
     hasPermission,
+
     login,
     restoreSession,
     fetchSessionContext,

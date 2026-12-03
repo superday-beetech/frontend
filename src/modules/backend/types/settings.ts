@@ -1,5 +1,32 @@
 export type SettingType = 'string' | 'integer' | 'float' | 'boolean' | 'json'
 
+export type SettingInputType =
+  'text' | 'textarea' | 'select' | 'color' | 'number' | 'switch' | 'checkbox' | 'checkbox-group' | 'radio' | 'file' | 'json'
+
+export interface SettingFieldOption {
+  label: string
+  value: string | number
+  icon?: string
+  color?: string
+}
+
+export interface SettingRow {
+  property: string
+  type: SettingType
+  value: string
+  isNew: boolean
+}
+
+export interface SettingField {
+  input: SettingInputType
+  label?: string
+  placeholder?: string
+  options?: SettingFieldOption[]
+  rows?: number
+  accept?: string
+  multiple?: boolean
+}
+
 export interface SettingItem {
   property: string
   type: SettingType
@@ -14,13 +41,6 @@ export interface SettingGroup {
   items: SettingItem[]
 }
 
-export interface SettingRow {
-  property: string
-  type: SettingType
-  value: string
-  isNew: boolean
-}
-
 export interface NewClassForm {
   class: string
   property: string
@@ -29,42 +49,11 @@ export interface NewClassForm {
   context: string
 }
 
-export interface SettingFieldOption {
-  label: string
-  value: string | number
-  icon?: string
-  color?: string
-}
-
-export type SettingInputType =
-  | 'text'
-  | 'textarea'
-  | 'select'
-  | 'color'
-  | 'number'
-  | 'switch'
-  | 'checkbox'
-  | 'checkbox-group'
-  | 'radio'
-  | 'file'
-  | 'json'
-
-export interface SettingField {
-  input: SettingInputType
-  label?: string
-  placeholder?: string
-  options?: SettingFieldOption[]
-  rows?: number
-  accept?: string
-  multiple?: boolean
-}
-
 export interface SettingsIndexResponse {
   groups: SettingGroup[]
-  label?: string
 }
 
-export interface SettingsSavePayload {
+export interface SettingsBulkSavePayload {
   group: string
   context: string | null
   rows: Array<{
@@ -73,4 +62,25 @@ export interface SettingsSavePayload {
     value: unknown
   }>
   forget: string[]
+}
+
+export interface SettingsAddClassPayload {
+  class: string
+  property: string
+  type: SettingType
+  value: unknown
+  context: string | null
+}
+
+export interface SettingsDeletePayload {
+  group: string
+  property: string
+  context: string | null
+}
+
+export interface SettingsApiResponse<T> {
+  status: number
+  error: boolean
+  message: string
+  data: T
 }

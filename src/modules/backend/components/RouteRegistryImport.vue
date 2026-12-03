@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 
-import { useNavigationStore } from '../stores/navigation'
+import { useAdminNavigation } from '../stores/navigation'
 import type { MenuPosition, RouteRegistryCandidate, RouteRegistrySaveItem } from '../types/navigation'
 
 // ── KOMPONEN & COMPOSABLES KUSTOM ──
@@ -10,13 +10,13 @@ import BaseSelect from '@/shared/components/ui/form/BaseSelect.vue'
 import BaseBadge from '@/shared/components/ui/feedback/BaseBadge.vue'
 import { useModal } from '@/shared/composables/useModal'
 import { useToast } from '@/shared/composables/useToast'
-import { RefreshCw, AlertCircle, Check, Layers, Inbox } from 'lucide-vue-next'
+import { RefreshCw, AlertCircle } from 'lucide-vue-next'
 
 const props = defineProps<{
   onSaved?: () => void | Promise<void>
 }>()
 
-const store = useNavigationStore()
+const store = useAdminNavigation()
 const modalStore = useModal()
 const toast = useToast()
 
@@ -37,12 +37,10 @@ const selectedGroups = reactive<Record<string, string[]>>({})
 const availableCandidates = computed(() => candidates.value.filter((item) => !item.exists && Boolean(item.url)))
 const selectedCount = computed(() => availableCandidates.value.filter((item) => selected[String(item.id)]).length)
 
-const positionOptions: { label: string; value: MenuPosition }[] = [
+const positionOptions = [
   { label: 'Sidebar', value: 'sidebar' },
   { label: 'Topbar', value: 'topbar' },
-  { label: 'Quick Links', value: 'quick_links' },
   { label: 'Down', value: 'down' },
-  { label: 'Apps', value: 'apps' },
 ]
 
 function candidateKey(item: RouteRegistryCandidate): string {

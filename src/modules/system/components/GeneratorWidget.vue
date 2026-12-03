@@ -53,10 +53,7 @@ const copyToClipboard = async () => {
     <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60">
       <button
         type="button"
-        @click="
-          activeType = 'trx'
-          handleGenerate()
-        "
+        @click="((activeType = 'trx'), handleGenerate())"
         class="rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer"
         :class="
           activeType === 'trx'
@@ -68,10 +65,7 @@ const copyToClipboard = async () => {
       </button>
       <button
         type="button"
-        @click="
-          activeType = 'sku'
-          handleGenerate()
-        "
+        @click="((activeType = 'sku'), handleGenerate())"
         class="rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer"
         :class="
           activeType === 'sku'
@@ -83,10 +77,7 @@ const copyToClipboard = async () => {
       </button>
       <button
         type="button"
-        @click="
-          activeType = 'uuid'
-          handleGenerate()
-        "
+        @click="((activeType = 'uuid'), handleGenerate())"
         class="rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer"
         :class="
           activeType === 'uuid'
