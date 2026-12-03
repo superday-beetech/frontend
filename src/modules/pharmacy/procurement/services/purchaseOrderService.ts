@@ -1,39 +1,45 @@
-import { http as api } from "@/core/api/client";
-import type { ApiResponse } from "@/core/api/types";
-import type { CreatePurchaseOrderPayload, PurchaseOrder, PurchaseOrderDetail, PurchaseOrderListParams, PurchaseOrderListResult } from "../types/purchaseOrder";
+import { http as api } from '@/core/api/client'
+import type { ApiResponse } from '@/core/api/types'
+import type {
+  CreatePurchaseOrderPayload,
+  PurchaseOrder,
+  PurchaseOrderDetail,
+  PurchaseOrderListParams,
+  PurchaseOrderListResult,
+} from '../types/purchaseOrder'
 
-const BASE_URL = "/pharmacy/procurement-api";
+const BASE_URL = '/procurement/purchase-api'
 
 export const purchaseOrderService = {
   async getAll(params: PurchaseOrderListParams = {}): Promise<ApiResponse<PurchaseOrderListResult>> {
-    const response = await api.get<ApiResponse<PurchaseOrderListResult>>(`${BASE_URL}/purchaseOrders`, { params });
+    const response = await api.get<ApiResponse<PurchaseOrderListResult>>(`${BASE_URL}`, { params })
 
-    return response.data;
+    return response.data
   },
 
   async getById(id: number): Promise<ApiResponse<PurchaseOrderDetail>> {
-    const response = await api.get<ApiResponse<PurchaseOrderDetail>>(`${BASE_URL}/purchaseOrderDetail/${id}`);
+    const response = await api.get<ApiResponse<PurchaseOrderDetail>>(`${BASE_URL}/detail/${id}`)
 
-    return response.data;
+    return response.data
   },
 
   async create(payload: CreatePurchaseOrderPayload): Promise<ApiResponse<PurchaseOrder>> {
-    const response = await api.post<ApiResponse<PurchaseOrder>>(`${BASE_URL}/createPurchaseOrder`, payload);
+    const response = await api.post<ApiResponse<PurchaseOrder>>(`${BASE_URL}`, payload)
 
-    return response.data;
+    return response.data
   },
 
   async update(id: number, payload: CreatePurchaseOrderPayload): Promise<ApiResponse<PurchaseOrder>> {
-    const response = await api.put<ApiResponse<PurchaseOrder>>(`${BASE_URL}/updatePurchaseOrder/${id}`, payload);
+    const response = await api.put<ApiResponse<PurchaseOrder>>(`${BASE_URL}/${id}`, payload)
 
-    return response.data;
+    return response.data
   },
 
   async delete(id: number): Promise<ApiResponse<null>> {
-    const response = await api.delete<ApiResponse<null>>(`${BASE_URL}/deletePurchaseOrder/${id}`);
+    const response = await api.delete<ApiResponse<null>>(`${BASE_URL}/delete/${id}`)
 
-    return response.data;
+    return response.data
   },
-};
+}
 
-export default purchaseOrderService;
+export default purchaseOrderService

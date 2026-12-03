@@ -124,7 +124,6 @@ function isCurrentProductRequest(version: number): boolean {
 }
 
 onBeforeUnmount(() => {
-  // Membatalkan seluruh hasil request yang masih berjalan.
   productLoadVersion++
 })
 
@@ -207,7 +206,6 @@ async function loadProduct(product: Product | null | undefined): Promise<void> {
 
     const detail = result.data
 
-    // Pastikan relasi full-state tersedia.
     if (!Array.isArray(detail.units) || !Array.isArray(detail.prices)) {
       throw new Error('Detail produk belum memuat data satuan dan harga. Penyimpanan dibatalkan.')
     }
@@ -216,7 +214,6 @@ async function loadProduct(product: Product | null | undefined): Promise<void> {
     reset(detail)
     syncCurrency(detail)
 
-    // Atribut harus selesai dimuat sebelum update diperbolehkan.
     await loadAttributes()
 
     if (!isCurrentProductRequest(requestVersion)) {
@@ -404,8 +401,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="w-full">
-    <nav class="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="Form produk">
+  <div class="w-full space-y-4">
+    <!-- Tab navigation -->
+    <nav class="flex gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="Form produk">
       <button
         v-for="tab in tabs"
         :key="tab.key"
@@ -413,7 +411,7 @@ onMounted(() => {
         role="tab"
         :aria-selected="activeTab === tab.key"
         :aria-controls="`product-form-panel-${tab.key}`"
-        class="-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+        class="-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:px-4 sm:text-sm"
         :class="
           activeTab === tab.key
             ? 'border-primary-600 text-primary-700 dark:text-primary-400'
@@ -426,7 +424,9 @@ onMounted(() => {
       </button>
     </nav>
 
-    <form class="space-y-6" novalidate @submit.prevent="handleSave">
+    <!-- Form content -->
+    <form class="space-y-4" novalidate @submit.prevent="handleSave">
+      <!-- Product tab -->
       <section v-show="activeTab === 'product'" id="product-form-panel-product" role="tabpanel" aria-label="Informasi produk">
         <ProductCoreTab
           :form="form"
@@ -448,6 +448,7 @@ onMounted(() => {
         />
       </section>
 
+      <!-- Attributes tab -->
       <section v-show="activeTab === 'attributes'" id="product-form-panel-attributes" role="tabpanel" aria-label="Atribut farmasi">
         <ProductAttributesTab
           :pharmacy-form="pharmacyForm"
@@ -475,22 +476,24 @@ onMounted(() => {
         />
       </section>
 
+      <!-- Footer actions -->
       <footer
-        class="relative bottom-0 z-10 -mx-6 -mb-6 mt-6 flex flex-col-reverse items-stretch justify-between gap-4 border-t border-slate-200 bg-white/95 px-6 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 sm:flex-row sm:items-center"
+        class="relative bottom-0 z-10 -mx-6 -mb-6 mt-4 flex flex-col-reverse gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 sm:flex-row sm:items-center sm:justify-between sm:px-6"
       >
-        <p class="text-center text-sm text-slate-500 sm:text-left">
+        <p class="text-center text-xs text-slate-500 sm:text-left">
           <template v-if="activeTab === 'product'">
             Field bertanda
             <span class="font-semibold text-rose-600">*</span>
             wajib diisi.
           </template>
+
           <template v-else>Atribut farmasi, satuan, dan informasi tambahan.</template>
         </p>
 
         <div class="flex w-full gap-2 sm:w-auto">
           <button
             type="button"
-            class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:flex-none"
+            class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:flex-none sm:text-sm"
             :disabled="isBusy"
             @click="emit('close')"
           >
@@ -500,11 +503,13 @@ onMounted(() => {
 
           <button
             type="submit"
-            class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+            class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:text-sm"
             :disabled="!canSave"
           >
             <span v-if="saving" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
+
             <Save v-else class="h-4 w-4" aria-hidden="true" />
+
             {{ saving ? 'Menyimpan...' : 'Simpan' }}
           </button>
         </div>

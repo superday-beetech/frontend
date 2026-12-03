@@ -11,6 +11,7 @@ import type { CreatePurchaseOrderPayload, PurchaseOrder, PurchaseOrderItem } fro
 
 import { RefreshCw, Pencil, ShoppingCart, Trash2, AlertTriangle, Save, Package, Search } from 'lucide-vue-next'
 import DiscountInput from '@/shared/components/ui/form/DiscountInput.vue'
+import BaseButtonSpin from '@/shared/components/ui/form/BaseButtonSpin.vue'
 
 // ==================================================
 // Interfaces
@@ -612,7 +613,7 @@ function submit(): void {
                   <!-- QTY -->
                   <td class="px-3 py-3 align-top">
                     <div class="min-w-22.5">
-                      <ButtonSpin v-model="item.quantity" :min="0" :step="1" size="sm" />
+                      <BaseButtonSpin v-model="item.quantity" :min="0" :step="1" size="sm" />
                     </div>
                   </td>
 

@@ -26,41 +26,51 @@ const emit = defineEmits<{
 
 function updateRow(index: number, patch: Partial<InfoRow>): void {
   const next = props.rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+
   emit('update:rows', next)
 }
 </script>
 
 <template>
-  <div>
-    <label class="mb-3 block text-sm font-medium text-slate-700 dark:text-slate-300">
-      Informasi Tambahan (Indikasi, Efek Samping, dll)
-    </label>
+  <div class="space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200">Informasi Tambahan</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Indikasi, efek samping, dosis, dan informasi lainnya.</p>
+      </div>
+
+      <span class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+        {{ props.rows.length }} item
+      </span>
+    </div>
 
     <div
       v-if="props.rows.length === 0"
-      class="mb-4 rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700"
+      class="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-xs text-slate-500 dark:border-slate-700"
     >
       Belum ada informasi tambahan.
     </div>
 
-    <div class="mb-4 space-y-3">
+    <div v-else class="space-y-2">
       <div
         v-for="(row, index) in props.rows"
-        :key="index"
-        class="relative rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50"
+        :key="row.id ?? index"
+        class="relative rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50"
       >
         <button
           type="button"
-          class="absolute right-3 top-3 inline-flex items-center justify-center rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-100 hover:text-rose-700 disabled:opacity-50 dark:hover:bg-rose-900/30"
+          class="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-rose-500 transition hover:bg-rose-100 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-rose-900/30"
           :disabled="props.disabled"
+          aria-label="Hapus informasi"
           @click="emit('remove', index)"
         >
           <Trash2 class="h-4 w-4" />
         </button>
 
-        <div class="grid grid-cols-1 gap-4 pr-8 md:grid-cols-12">
-          <div class="md:col-span-5">
-            <label class="mb-1 block text-xs font-medium text-slate-500">Tipe Informasi</label>
+        <div class="grid grid-cols-1 gap-3 pr-8 md:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Tipe Informasi</label>
+
             <OptionSelect
               :model-value="row.group"
               :options="props.typeOptions"
@@ -71,21 +81,26 @@ function updateRow(index: number, patch: Partial<InfoRow>): void {
             />
           </div>
 
-          <div class="md:col-span-7">
-            <label class="mb-1 block text-xs font-medium text-slate-500">Keterangan (Opsional)</label>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+              Keterangan
+              <span class="font-normal text-slate-400">(Opsional)</span>
+            </label>
+
             <BaseInput
               :model-value="row.title"
-              placeholder="cth: Dewasa, Anak 6-12 thn"
+              placeholder="Contoh: Dewasa, Anak 6–12 tahun"
               :disabled="props.disabled"
               @update:model-value="(v) => updateRow(index, { title: String(v ?? '') })"
             />
           </div>
 
-          <div class="md:col-span-12">
-            <label class="mb-1 block text-xs font-medium text-slate-500">Isi Teks</label>
+          <div class="md:col-span-2">
+            <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Isi Informasi</label>
+
             <BaseTextarea
               :model-value="row.content"
-              placeholder="cth: 1 tablet diminum 3x sehari setelah makan"
+              placeholder="Masukkan isi informasi..."
               :rows="2"
               :disabled="props.disabled"
               @update:model-value="(v) => updateRow(index, { content: String(v ?? '') })"
@@ -97,7 +112,7 @@ function updateRow(index: number, patch: Partial<InfoRow>): void {
 
     <button
       type="button"
-      class="inline-flex items-center justify-center gap-2 rounded-lg border border-primary-600 bg-white px-4 py-2 text-sm font-medium text-primary-700 transition hover:bg-primary-50 disabled:opacity-50 dark:border-primary-500 dark:bg-slate-900 dark:text-primary-400 dark:hover:bg-primary-900/20"
+      class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary-600 px-3 py-2 text-xs font-medium text-primary-700 transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-primary-500 dark:text-primary-400 dark:hover:bg-primary-900/20"
       :disabled="props.disabled"
       @click="emit('add')"
     >
