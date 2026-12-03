@@ -1,92 +1,116 @@
-import api from "@/api/client";
-import type { ApiResponse } from "@/types/types";
-import type { CreateSalePayload, PostSalePayload, Sale, SalesListResponse } from "../types/sales";
+import { apiGet, apiPost } from '@/core/api/request'
+import type { CreateSalePayload, PostSalePayload, Sale, SalesListResponse } from '../types/sales'
 
-const BASE_URL = "/pharmacy/sales-api";
+// =============================================================
+// CONFIGURATION
+// =============================================================
+
+const BASE_URL = '/sales/sales-api'
+
+// =============================================================
+// TYPES
+// =============================================================
 
 export interface SalesFilters {
-  page?: number;
-  per_page?: number;
-  search?: string;
-  status?: string;
+  page?: number
+  per_page?: number
+  search?: string
+  status?: string
 }
 
-function requireData<T>(data: T | null | undefined, message: string): T {
-  if (data == null) {
-    throw new Error(message);
-  }
-  return data;
+export interface SaleNumberReservationResponse {
+  sale_number: string
+  reservation_key: string
+  status?: string
+  sale_id?: number | null
 }
 
-function generateIdempotencyKey(): string {
-  return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2);
-}
+// =============================================================
+// SERVICE
+// =============================================================
 
 export const salesService = {
-  async getSales(filters: SalesFilters = {}): Promise<SalesListResponse> {
-    const response = await api.get<ApiResponse<SalesListResponse>>(BASE_URL, { params: filters });
-    return requireData(response.data.data, "Response daftar penjualan tidak memiliki data.");
+  // LIST
+  getSales(filters: SalesFilters = {}): Promise<SalesListResponse> {
+    return apiGet<SalesListResponse>(BASE_URL, {
+      params: filters,
+    })
   },
 
-  async getSale(id: number): Promise<Sale> {
-    // Sesuaikan dengan route BE Anda (contoh: /show/{id} atau /{id})
-    const response = await api.get<ApiResponse<Sale>>(`${BASE_URL}/show/${id}`);
-    return requireData(response.data.data, "Response detail penjualan tidak memiliki data.");
+  // DETAIL
+  getSale(id: number): Promise<Sale> {
+    return apiGet<Sale>(`${BASE_URL}/show/${id}`)
   },
 
-  async createSale(payload: CreateSalePayload): Promise<Sale> {
-    // Sesuaikan dengan route BE Anda (contoh: /create atau tanpa /create)
-    const response = await api.post<ApiResponse<Sale>>(`${BASE_URL}/create`, payload);
-    return requireData(response.data.data, "Response pembuatan penjualan tidak memiliki data.");
+  // CREATE DRAFT
+  createSale(payload: CreateSalePayload): Promise<Sale> {
+    return apiPost<Sale>(`${BASE_URL}/create`, payload)
   },
 
-  async checkout(payload: CreateSalePayload, payment: PostSalePayload, idempotencyKey?: string): Promise<Sale> {
-    const key = idempotencyKey ?? generateIdempotencyKey();
-
-    const response = await api.post<ApiResponse<Sale>>(
+  // CHECKOUT
+  checkout(payload: CreateSalePayload, payment: PostSalePayload, idempotencyKey: string): Promise<Sale> {
+    return apiPost<Sale>(
       `${BASE_URL}/checkout`,
-      { ...payload, payment },
+      {
+        ...payload,
+        payment,
+      },
       {
         headers: {
-          "Idempotency-Key": key,
+          'Idempotency-Key': idempotencyKey,
         },
+      }
+    )
+  },
+
+  // POST DRAFT
+  postSale(id: number, payload: PostSalePayload, idempotencyKey: string): Promise<Sale> {
+    return apiPost<Sale>(`${BASE_URL}/post/${id}`, payload, {
+      headers: {
+        'Idempotency-Key': idempotencyKey,
       },
-    );
-
-    return requireData(response.data.data, "Response checkout penjualan tidak memiliki data.");
+    })
   },
 
-  /*   async checkout(payload: CreateSalePayload, payment: PostSalePayload): Promise<Sale> {
-    const response = await api.post<ApiResponse<Sale>>(
-      `${BASE_URL}/checkout`,
-      { ...payload, payment },
-      { headers: { "Idempotency-Key": generateIdempotencyKey() } }, // ✅ Idempotency
-    );
-    return requireData(response.data.data, "Response checkout penjualan tidak memiliki data.");
-  }, */
-
-  async postSale(id: number, payload: PostSalePayload): Promise<Sale> {
-    // ✅ console.log DIHAPUS
-    const response = await api.post<ApiResponse<Sale>>(
-      `${BASE_URL}/post/${id}`,
-      payload,
-      { headers: { "Idempotency-Key": generateIdempotencyKey() } }, // ✅ Idempotency
-    );
-    return requireData(response.data.data, "Response proses penjualan tidak memiliki data.");
+  // HOLD
+  holdSale(id: number): Promise<Sale> {
+    return apiPost<Sale>(`${BASE_URL}/hold/${id}`)
   },
 
-  async holdSale(id: number): Promise<Sale> {
-    const response = await api.post<ApiResponse<Sale>>(`${BASE_URL}/hold/${id}`);
-    return requireData(response.data.data, "Response penahanan penjualan tidak memiliki data.");
+  // RESUME
+  resumeSale(id: number): Promise<Sale> {
+    return apiPost<Sale>(`${BASE_URL}/resume/${id}`)
   },
 
-  async resumeSale(id: number): Promise<Sale> {
-    const response = await api.post<ApiResponse<Sale>>(`${BASE_URL}/resume/${id}`);
-    return requireData(response.data.data, "Response melanjutkan penjualan tidak memiliki data.");
+  // CANCEL
+  cancelSale(id: number, options?: { restoreHeld?: boolean }): Promise<Sale> {
+    return apiPost<Sale>(
+      `${BASE_URL}/${id}/cancel`,
+      {},
+      {
+        params: {
+          restore_held: options?.restoreHeld ? 1 : 0,
+        },
+      }
+    )
   },
 
-  async cancelSale(id: number, options?: { restoreHeld?: boolean }): Promise<Sale> {
-    const response = await api.post<ApiResponse<Sale>>(`${BASE_URL}/${id}/cancel`, {}, { params: { restore_held: options?.restoreHeld ? 1 : 0 } });
-    return requireData(response.data.data, "Response pembatalan penjualan tidak memiliki data.");
+  // GENERATE SALE NUMBER (LEGACY)
+  generateSaleNumber(): Promise<{ sale_number: string }> {
+    return apiGet<{ sale_number: string }>(`${BASE_URL}/generate-number`)
   },
-};
+
+  // RESERVE SALE NUMBER
+  reserveSaleNumber(reservationKey: string, saleNumber?: string): Promise<SaleNumberReservationResponse> {
+    const key = reservationKey.trim()
+
+    if (!key) {
+      throw new Error('Reservation key wajib diisi.')
+    }
+
+    return apiPost<SaleNumberReservationResponse>(`${BASE_URL}/reserve-number`, {
+      reservation_key: key,
+      ...(saleNumber?.trim() ? { sale_number: saleNumber.trim() } : {}),
+    })
+  },
+}
