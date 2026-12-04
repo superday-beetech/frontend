@@ -146,7 +146,7 @@ async function loadSettings(): Promise<void> {
   errorMessage.value = ''
 
   try {
-    const result = await organizationSettingsApi.index(selectedType.value || undefined)
+    const result = await organizationSettingsApi.index()
     settings.value = Array.isArray(result.settings) ? result.settings : []
 
     if (selected.value) {
