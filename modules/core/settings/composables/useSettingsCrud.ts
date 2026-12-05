@@ -51,6 +51,10 @@ export function useSettingsCrud(ctx: Context) {
         name: item.name,
         value: normalizeValueForInputType(getInputType(item), rawValue),
         scope: ctx.scope.value,
+        label: item.label,
+        type: item.type,
+        input_type: item.input_type ?? undefined,
+        options: item.options ?? undefined,
       })
       if (!quick) ctx.onCancelEdit()
       await ctx.onReload()

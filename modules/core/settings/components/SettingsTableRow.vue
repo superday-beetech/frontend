@@ -6,7 +6,7 @@ import { getInputType } from '../utils/setting-value'
 import { parseOptions } from '../utils/setting-options'
 import { sourceOf, sourceBadgeClass, sourceDescription } from '../utils/setting-source'
 import SettingValueInput from './SettingValueInput.vue'
-import SettingValueDisplay from './SettingValueDisplay.vue'
+import SettingValueDisplay from './SettingValueCell.vue'
 
 const props = defineProps<{
   item: OrganizationSetting

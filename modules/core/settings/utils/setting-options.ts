@@ -3,26 +3,36 @@ export interface SettingOption {
   label: string
 }
 
-const cache = new WeakMap<object, SettingOption[]>()
+/** Cache by string — WeakMap tidak cocok untuk key primitif. */
+const cache = new Map<string, SettingOption[]>()
+
+const SEPARATOR = /\s*[|:]{1,2}\s*/ // dukung "|" dan "::"
 
 export function parseOptions(options: string | null | undefined): SettingOption[] {
   if (!options) return []
 
-  const key = { v: options }
-  const hit = cache.get(key)
+  const hit = cache.get(options)
   if (hit) return hit
+
+  const seen = new Set<string>()
 
   const parsed = String(options)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
     .map<SettingOption>((line) => {
-      const sep = line.indexOf('|')
+      const sep = line.search(SEPARATOR)
       if (sep < 0) return { value: line, label: line }
-      return { value: line.slice(0, sep).trim(), label: line.slice(sep + 1).trim() }
+      const value = line.slice(0, sep).trim()
+      const label = line.slice(sep).replace(SEPARATOR, '').trim()
+      return { value, label: label || value }
     })
-    .filter((o) => o.value !== '')
+    .filter((o) => {
+      if (o.value === '' || seen.has(o.value)) return false
+      seen.add(o.value)
+      return true
+    })
 
-  cache.set(key, parsed)
+  cache.set(options, parsed)
   return parsed
 }

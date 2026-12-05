@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RefreshCw, Settings2 } from 'lucide-vue-next'
+import { Plus, RefreshCw, Settings2 } from 'lucide-vue-next'
 import type { OrganizationSetting, OrganizationSettingScope } from '../types/organization-settings.types'
 import SettingsRow from './SettingsTableRow.vue'
 

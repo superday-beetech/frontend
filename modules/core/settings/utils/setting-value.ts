@@ -1,54 +1,67 @@
 import type { OrganizationSettingInputType } from '../types/organization-settings.types'
 
-export function valueAsText(value: string | null): string {
+const VALID_INPUT_TYPES: readonly OrganizationSettingInputType[] = [
+  'input',
+  'textarea',
+  'radio',
+  'checkbox',
+  'dropdown',
+  'timezones',
+  'file',
+]
+
+/** Alias dari data lama → tipe kanonik. */
+const INPUT_TYPE_ALIASES: Record<string, OrganizationSettingInputType> = {
+  text: 'input',
+  string: 'input',
+  number: 'input',
+  select: 'dropdown',
+  multiselect: 'dropdown',
+  timezone: 'timezones',
+}
+
+/** Nilai boolean-like yang dianggap "true". */
+const TRUTHY = new Set(['1', 'true', 'ya', 'on', 'yes'])
+const FALSY = new Set(['0', 'false', 'tidak', 'off', 'no'])
+
+/* ---------------- public API ---------------- */
+
+export function valueAsText(value: string | null | undefined): string {
   return value ?? ''
 }
 
-export function isCheckedValue(value: string | null): boolean {
-  return value === '1' || value === 'true'
+export function isCheckedValue(value: string | null | undefined): boolean {
+  return TRUTHY.has((value ?? '').trim().toLowerCase())
 }
 
-export function getInputType(item: { input_type?: OrganizationSettingInputType | null }): OrganizationSettingInputType {
-  return item.input_type || 'input'
-}
+export function getInputType(item: { input_type?: OrganizationSettingInputType | string | null }): OrganizationSettingInputType {
+  const type = item.input_type?.trim().toLowerCase() ?? ''
 
-export function normalizeValueForInputType(inputType: OrganizationSettingInputType, raw: string): string | boolean {
-  return inputType === 'checkbox' ? isCheckedValue(raw) : raw
-}
-
-/** Normalisasi nilai untuk perbandingan opsi (trim + lowercase). */
-// utils/setting-value.ts
-/* export function normalizeForCompare(value: string | null | undefined): string {
-  let v = (value ?? '').trim().toLowerCase()
-
-  // Kalau value berbentuk "key|label" atau "key::label", ambil key-nya saja
-  const sepDouble = v.indexOf('::')
-  if (sepDouble >= 0) v = v.slice(0, sepDouble).trim()
-  else {
-    const sepSingle = v.indexOf('|')
-    if (sepSingle >= 0) v = v.slice(0, sepSingle).trim()
+  if (VALID_INPUT_TYPES.includes(type as OrganizationSettingInputType)) {
+    return type as OrganizationSettingInputType
   }
 
-  if (v === '1' || v === 'true' || v === 'ya') return 'true'
-  if (v === '0' || v === 'false' || v === 'tidak') return 'false'
-  return v
-} */
+  return INPUT_TYPE_ALIASES[type] ?? 'input'
+}
 
+/**
+ * Normalisasi nilai sesuai tipe input.
+ * Kontrak `OrganizationSetting.value` adalah string, jadi return selalu string.
+ */
+export function normalizeValueForInputType(inputType: OrganizationSettingInputType, raw: string | null | undefined): string {
+  if (inputType === 'checkbox') {
+    return isCheckedValue(raw) ? 'true' : 'false'
+  }
+  return raw ?? ''
+}
+
+/**
+ * Normalisasi untuk perbandingan nilai (radio/select).
+ * TIDAK memotong delimiter — pemisahan value|label dilakukan di `parseOptions`.
+ */
 export function normalizeForCompare(value: string | null | undefined): string {
-  let v = (value ?? '').trim().toLowerCase()
-
-  const sepDouble = v.indexOf('::')
-  if (sepDouble > 0) {
-    v = v.slice(0, sepDouble).trim()
-  } else {
-    const sepSingle = v.indexOf('|')
-    // Hanya strip kalau ada karakter setelah '|' (hindari value '|' murni)
-    if (sepSingle > 0 && sepSingle < v.length - 1) {
-      v = v.slice(0, sepSingle).trim()
-    }
-  }
-
-  if (v === '1' || v === 'true' || v === 'ya') return 'true'
-  if (v === '0' || v === 'false' || v === 'tidak') return 'false'
+  const v = (value ?? '').trim().toLowerCase()
+  if (TRUTHY.has(v)) return 'true'
+  if (FALSY.has(v)) return 'false'
   return v
 }

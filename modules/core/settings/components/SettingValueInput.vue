@@ -7,6 +7,8 @@ import { normalizeForCompare } from '../utils/setting-value'
 import BaseInput from '@/shared/components/ui/form/BaseInput.vue'
 import BaseTextarea from '@/shared/components/ui/form/BaseTextarea.vue'
 import BaseCheckbox from '@/shared/components/ui/form/BaseCheckbox.vue'
+import BaseRadioGroup from '@/shared/components/ui/form/BaseRadioGroup.vue'
+import BaseSelect from '@/shared/components/ui/form/BaseSelect.vue'
 
 const props = defineProps<{
   type: OrganizationSettingInputType
@@ -23,6 +25,8 @@ function isSelected(value: string): boolean {
   return normalizeForCompare(value) === current.value
 }
 
+const radioOptions = computed(() => props.options.map((o) => ({ label: o.label, value: o.value })))
+const selectOptions = computed(() => props.options.map((o) => ({ label: o.label, value: o.value })))
 function update(v: string): void {
   emit('update:modelValue', v)
 }
@@ -51,40 +55,38 @@ function update(v: string): void {
     @update:model-value="update"
   />
 
-  <!-- DROPDOWN / TIMEZONES — native select (BaseSelect belum ada, pakai native dulu) -->
-  <select
-    v-else-if="(type === 'dropdown' || type === 'timezones') && options.length"
-    :value="modelValue"
+  <!-- DROPDOWN -->
+  <BaseSelect
+    v-else-if="type === 'dropdown'"
+    :model-value="modelValue"
+    :options="selectOptions"
     :disabled="disabled"
-    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition-colors focus:border-primary-500 focus:ring-3 focus:ring-primary-500/20 disabled:bg-slate-100 disabled:text-slate-500"
-    @change="update(($event.target as HTMLSelectElement).value)"
-  >
-    <option value="">— Pilih nilai —</option>
-    <option v-for="o in options" :key="o.value" :value="o.value">
-      {{ o.label }}
-    </option>
-  </select>
+    clearable
+    @update:model-value="(v) => update(v == null ? '' : String(v))"
+  />
+
+  <!-- TIMEZONES — searchable wajib karena ratusan opsi -->
+  <BaseSelect
+    v-else-if="type === 'timezones'"
+    :model-value="modelValue"
+    :options="selectOptions"
+    :disabled="disabled"
+    searchable
+    search-placeholder="Cari zona waktu..."
+    placeholder="— Pilih zona waktu —"
+    @update:model-value="(v) => update(v == null ? '' : String(v))"
+  />
 
   <!-- RADIO — BaseCheckbox variant="default" per opsi? Tidak, radio butuh native.
        Pakai native radio group yang di-style konsisten. -->
-  <div v-else-if="type === 'radio' && options.length" class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-    <label
-      v-for="o in options"
-      :key="o.value"
-      class="flex cursor-pointer items-center gap-2 text-sm"
-      :class="isSelected(o.value) ? 'font-semibold text-primary-700' : 'text-slate-700'"
-    >
-      <input
-        type="radio"
-        :value="o.value"
-        :checked="isSelected(o.value)"
-        :disabled="disabled"
-        class="h-4 w-4 border-slate-300 text-primary-600 focus:ring-primary-500"
-        @change="update(o.value)"
-      />
-      {{ o.label }}
-    </label>
-  </div>
+  <BaseRadioGroup
+    v-else-if="type === 'radio' && options.length"
+    :model-value="modelValue"
+    :options="radioOptions"
+    :disabled="disabled"
+    variant="card"
+    @update:model-value="(v) => update(String(v))"
+  />
 
   <!-- INPUT default — BaseInput -->
   <BaseInput v-else :model-value="modelValue" :disabled="disabled" @update:model-value="update" />

@@ -117,8 +117,13 @@ const visibleCount = computed(() => {
 
 /* Handlers */
 function handleSaveInline(item: OrganizationSetting, raw: string): void {
-  void crud.saveInline(item, raw)
+  void crud.saveInline(item, raw, false)
 }
+
+function handleQuickSave(item: OrganizationSetting, value: string): void {
+  void crud.saveInline(item, value, true)
+}
+
 function handleUpload(item: OrganizationSetting, file: File): void {
   void crud.uploadFile(item, file)
 }
@@ -246,7 +251,7 @@ onMounted(async () => {
             @start-edit="(name, val) => ui.startEdit(name, val)"
             @cancel-edit="ui.cancelEdit"
             @save-inline="handleSaveInline"
-            @quick-save="handleSaveInline"
+            @quick-save="handleQuickSave"
             @upload="handleUpload"
             @delete="handleDelete"
             @update:edit-value="ui.editValue.value = $event"

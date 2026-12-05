@@ -18,7 +18,16 @@ export interface OrganizationSetting {
   validation: string
   sort_order: number
   type: string
+  file?: OrganizationSettingFile | null
   deleted: number
+}
+
+export interface OrganizationSettingFile {
+  id: number
+  original_name: string
+  mime_type: string
+  size: number
+  preview_url?: string | null
 }
 
 export interface OrganizationSettingsResult {
@@ -37,11 +46,12 @@ export interface OrganizationSettingsResult {
 
 export interface OrganizationSettingSavePayload {
   name: string
-  value: string | number | boolean | null
+  value: string | boolean
   scope: OrganizationSettingScope
   label?: string
   type?: string
   input_type?: OrganizationSettingInputType
+  options?: string | null
 }
 
 export interface OrganizationSettingDeletePayload {
@@ -50,7 +60,12 @@ export interface OrganizationSettingDeletePayload {
 }
 
 export interface OrganizationSettingUploadResult {
-  path: string
-  size?: number
-  mime?: string
+  name: string
+  file_id: number
+  organization_id: number
+  unit_id: number | null
+  original_name: string
+  mime_type: string
+  size: number
+  visibility: string
 }
