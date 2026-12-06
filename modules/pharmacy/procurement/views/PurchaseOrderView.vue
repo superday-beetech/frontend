@@ -89,7 +89,10 @@ const statusFilterOptions: OptionItem[] = [
   { value: 'received', label: 'Received' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
-const getErrorMessage = (message: string | string[]): string => (Array.isArray(message) ? message.join(', ') : message)
+const getErrorMessage = (message?: string | string[] | null): string => {
+  if (Array.isArray(message)) return message.join(', ')
+  return message || 'Terjadi kesalahan saat memproses Purchase Order.'
+}
 async function loadMasterOptions() {
   try {
     const [supplierResponse, productResponse] = await Promise.all([
@@ -300,7 +303,7 @@ async function approveOrder(order: PurchaseOrder) {
     title: 'Setujui Purchase Order',
     message: `Setujui Purchase Order ${order.order_number}? Setelah disetujui, PO tidak dapat diedit atau dihapus.`,
     confirmText: 'Ya, Setujui',
-    variant: 'warning',
+    variant: 'primary',
   })
 
   if (!confirmed) return
