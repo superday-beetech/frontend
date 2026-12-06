@@ -7,6 +7,8 @@ import financeService from '../services/financeService'
 import type { ExpensePayload } from '../types/finance'
 
 import ExpenseFormModal from './ExpenseFormModal.vue'
+import { formatCurrency } from '@/modules/sales/utils/format.ts'
+import { formatDate } from '@/core/utils/formatter.ts'
 
 const toast = useToast()
 
@@ -68,26 +70,6 @@ function generateExpenseNumber(): string {
   ].join('')
 
   return `EXP-${date}-${time}`
-}
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0))
-}
-
-function formatDate(value: string): string {
-  if (!value) return '-'
-
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
-
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)
 }
 
 function formatCategory(value: string): string {

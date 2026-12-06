@@ -1,178 +1,169 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { http as api } from "@/core/api/client";
-import { useToast } from "@/shared/composables/useToast";
-import { useModal } from "@/shared/composables/useModal";
+import { computed, onMounted, ref } from 'vue'
+import { http as api } from '@/core/api/client'
+import { useToast } from '@/shared/composables/useToast'
+import { useModal } from '@/shared/composables/useModal'
 
-import financeService from "../services/financeService";
-import type { CustomerPaymentPayload } from "../types/finance";
+import financeService from '../services/financeService'
+import type { CustomerPaymentPayload } from '../types/finance'
 
-import CustomerPaymentFormModal, { type CustomerOption } from "./CustomerPaymentFormModal.vue";
+import CustomerPaymentFormModal, { type CustomerOption } from './CustomerPaymentFormModal.vue'
+import { formatCurrency } from '@/modules/sales/utils/format.ts'
+import { formatDate } from '@/core/utils/formatter.ts'
 
-const toast = useToast();
+const toast = useToast()
 
 interface CustomerPaymentRow {
-  id: number;
-  payment_number: string;
-  customer_id: number;
-  distribution_order_id?: number | null;
-  payment_date: string;
-  amount: number;
-  payment_method: string;
-  reference_number?: string | null;
-  notes?: string | null;
+  id: number
+  payment_number: string
+  customer_id: number
+  distribution_order_id?: number | null
+  payment_date: string
+  amount: number
+  payment_method: string
+  reference_number?: string | null
+  notes?: string | null
 }
 
-const modalStore = useModal();
+const modalStore = useModal()
 
-const payments = ref<CustomerPaymentRow[]>([]);
-const customers = ref<CustomerOption[]>([]);
-const loading = ref(false);
-const search = ref("");
+const payments = ref<CustomerPaymentRow[]>([])
+const customers = ref<CustomerOption[]>([])
+const loading = ref(false)
+const search = ref('')
 
 const customerNames = computed(() => {
-  return new Map(customers.value.map((customer) => [customer.id, customer.name]));
-});
+  return new Map(customers.value.map((customer) => [customer.id, customer.name]))
+})
 
 const filteredPayments = computed(() => {
-  const keyword = search.value.trim().toLowerCase();
+  const keyword = search.value.trim().toLowerCase()
 
-  if (!keyword) return payments.value;
+  if (!keyword) return payments.value
 
   return payments.value.filter((payment) => {
-    const customerName = customerNames.value.get(payment.customer_id) ?? "";
+    const customerName = customerNames.value.get(payment.customer_id) ?? ''
 
-    return payment.payment_number.toLowerCase().includes(keyword) || customerName.toLowerCase().includes(keyword) || payment.payment_method.toLowerCase().includes(keyword) || String(payment.distribution_order_id ?? "").includes(keyword);
-  });
-});
+    return (
+      payment.payment_number.toLowerCase().includes(keyword) ||
+      customerName.toLowerCase().includes(keyword) ||
+      payment.payment_method.toLowerCase().includes(keyword) ||
+      String(payment.distribution_order_id ?? '').includes(keyword)
+    )
+  })
+})
 
-const totalPayment = computed(() => filteredPayments.value.reduce((total, payment) => total + Number(payment.amount || 0), 0));
+const totalPayment = computed(() => filteredPayments.value.reduce((total, payment) => total + Number(payment.amount || 0), 0))
 
 function unwrapResponse(response: any): any {
-  return response?.data?.data ?? response?.data ?? response;
+  return response?.data?.data ?? response?.data ?? response
 }
 
 function generatePaymentNumber(): string {
-  const now = new Date();
-  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("");
+  const now = new Date()
+  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('')
 
-  const time = [String(now.getHours()).padStart(2, "0"), String(now.getMinutes()).padStart(2, "0"), String(now.getSeconds()).padStart(2, "0")].join("");
+  const time = [
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+    String(now.getSeconds()).padStart(2, '0'),
+  ].join('')
 
-  return `CP-${date}-${time}`;
-}
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
-}
-
-function formatDate(value: string): string {
-  if (!value) return "-";
-
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  return `CP-${date}-${time}`
 }
 
 function formatPaymentMethod(value: string): string {
   const labels: Record<string, string> = {
-    cash: "Tunai",
-    transfer: "Transfer",
-    debit: "Debit",
-    credit: "Kredit",
-  };
+    cash: 'Tunai',
+    transfer: 'Transfer',
+    debit: 'Debit',
+    credit: 'Kredit',
+  }
 
-  return labels[value] ?? value ?? "-";
+  return labels[value] ?? value ?? '-'
 }
 
 async function loadCustomers(): Promise<void> {
   try {
-    const response = await api.get("/pharmacy/customer-api");
-    const body = unwrapResponse(response);
-    const rows = Array.isArray(body) ? body : (body?.items ?? body?.customers ?? []);
+    const response = await api.get('/pharmacy/customer-api')
+    const body = unwrapResponse(response)
+    const rows = Array.isArray(body) ? body : (body?.items ?? body?.customers ?? [])
 
     customers.value = rows
       .map((row: any) => ({
         id: Number(row.id),
-        name: String(row.name ?? row.customer_name ?? row.company_name ?? ""),
+        name: String(row.name ?? row.customer_name ?? row.company_name ?? ''),
       }))
-      .filter((row: CustomerOption) => row.id > 0 && row.name !== "");
+      .filter((row: CustomerOption) => row.id > 0 && row.name !== '')
   } catch (error) {
-    console.error("Gagal memuat pelanggan:", error);
-    toast.error("Gagal memuat data pelanggan.");
+    console.error('Gagal memuat pelanggan:', error)
+    toast.error('Gagal memuat data pelanggan.')
   }
 }
 
 async function loadPayments(): Promise<void> {
-  loading.value = true;
+  loading.value = true
 
   try {
-    const response = await financeService.getCustomerPayments();
-    const body = unwrapResponse(response);
-    const rows = Array.isArray(body) ? body : (body?.items ?? body?.payments ?? []);
+    const response = await financeService.getCustomerPayments()
+    const body = unwrapResponse(response)
+    const rows = Array.isArray(body) ? body : (body?.items ?? body?.payments ?? [])
 
-    payments.value = rows;
+    payments.value = rows
   } catch (error) {
-    console.error("Gagal memuat pembayaran pelanggan:", error);
-    toast.error("Gagal memuat daftar pembayaran pelanggan.");
+    console.error('Gagal memuat pembayaran pelanggan:', error)
+    toast.error('Gagal memuat daftar pembayaran pelanggan.')
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 async function savePayment(payload: CustomerPaymentPayload): Promise<void> {
   try {
-    await financeService.createCustomerPayment(payload);
+    await financeService.createCustomerPayment(payload)
 
-    toast.success("Pembayaran pelanggan berhasil disimpan.");
-    await loadPayments();
+    toast.success('Pembayaran pelanggan berhasil disimpan.')
+    await loadPayments()
   } catch (error: any) {
-    console.error("Gagal menyimpan pembayaran pelanggan:", error);
+    console.error('Gagal menyimpan pembayaran pelanggan:', error)
 
-    const message = error?.response?.data?.messages?.error ?? error?.response?.data?.message ?? "Gagal menyimpan pembayaran pelanggan.";
+    const message = error?.response?.data?.messages?.error ?? error?.response?.data?.message ?? 'Gagal menyimpan pembayaran pelanggan.'
 
-    toast.error(message);
+    toast.error(message)
   }
 }
 
 function openCreateModal(): void {
   if (customers.value.length === 0) {
-    toast.warning("Data pelanggan belum tersedia.");
-    return;
+    toast.warning('Data pelanggan belum tersedia.')
+    return
   }
 
   modalStore.open({
-    title: "Tambah Pembayaran Pelanggan",
+    title: 'Tambah Pembayaran Pelanggan',
     component: CustomerPaymentFormModal,
-    size: "lg",
+    size: 'lg',
     centered: true,
     props: {
       customers: customers.value,
       paymentNumber: generatePaymentNumber(),
     },
     onSelect: async (value: unknown) => {
-      if (typeof value !== "object" || value === null || !("payment_number" in value) || !("customer_id" in value)) {
-        return;
+      if (typeof value !== 'object' || value === null || !('payment_number' in value) || !('customer_id' in value)) {
+        return
       }
 
-      const payload = value as CustomerPaymentPayload;
+      const payload = value as CustomerPaymentPayload
 
-      modalStore.close();
-      await savePayment(payload);
+      modalStore.close()
+      await savePayment(payload)
     },
-  });
+  })
 }
 
 onMounted(async () => {
-  await Promise.all([loadCustomers(), loadPayments()]);
-});
+  await Promise.all([loadCustomers(), loadPayments()])
+})
 </script>
 
 <template>
@@ -183,7 +174,11 @@ onMounted(async () => {
         <p class="text-slate-500 mb-0">Kelola penerimaan pembayaran dari pelanggan.</p>
       </div>
 
-      <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700" @click="openCreateModal">
+      <button
+        type="button"
+        class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700"
+        @click="openCreateModal"
+      >
         <i class="ti ti-plus me-1"></i>
         Tambah Pembayaran
       </button>
@@ -191,7 +186,7 @@ onMounted(async () => {
 
     <div class="grid grid-cols-12 g-3 mb-4">
       <div class="col-span-12 md:col-span-6 col-xl-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="text-slate-500 mb-2">Total Pembayaran</div>
             <h4 class="mb-0">{{ formatCurrency(totalPayment) }}</h4>
@@ -200,7 +195,7 @@ onMounted(async () => {
       </div>
 
       <div class="col-span-12 md:col-span-6 col-xl-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="text-slate-500 mb-2">Jumlah Transaksi</div>
             <h4 class="mb-0">{{ filteredPayments.length }}</h4>
@@ -209,7 +204,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="p-5">
         <div class="grid grid-cols-12 items-center mb-3">
           <div class="col-span-12 md:col-span-6">
@@ -217,12 +212,19 @@ onMounted(async () => {
           </div>
 
           <div class="col-span-12 md:col-span-6 mt-3 mt-md-0">
-            <input v-model="search" type="search" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" placeholder="Cari nomor, pelanggan, atau metode..." />
+            <input
+              v-model="search"
+              type="search"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="Cari nomor, pelanggan, atau metode..."
+            />
           </div>
         </div>
 
         <div class="w-full overflow-x-auto">
-          <table class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle mb-0">
+          <table
+            class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle mb-0"
+          >
             <thead>
               <tr>
                 <th>Nomor Pembayaran</th>
@@ -252,7 +254,7 @@ onMounted(async () => {
                   {{ customerNames.get(payment.customer_id) ?? `Pelanggan #${payment.customer_id}` }}
                 </td>
                 <td>
-                  {{ payment.distribution_order_id ?? "-" }}
+                  {{ payment.distribution_order_id ?? '-' }}
                 </td>
                 <td>{{ formatPaymentMethod(payment.payment_method) }}</td>
                 <td class="text-right font-semibold">

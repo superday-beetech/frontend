@@ -1,231 +1,234 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
-import { http as api } from "@/core/api/client";
-import { useToast } from "@/shared/composables/useToast";
+import { http as api } from '@/core/api/client'
+import { useToast } from '@/shared/composables/useToast'
 
-import distributionService from "../services/distributionService";
-import deliveryService from "../services/deliveryService";
+import distributionService from '../services/distributionService'
+import deliveryService from '../services/deliveryService'
 
-import type { Delivery, DeliveryAllocationPayload, DeliveryItem, DistributionOrderDetail } from "../types/distribution";
+import type { Delivery, DeliveryAllocationPayload, DeliveryItem, DistributionOrderDetail } from '../types/distribution'
+import { getApiErrorMessage } from '@/core/api/errors'
 
-const toast = useToast();
+const toast = useToast()
 
 interface DeliveryWithItems extends Delivery {
-  items: DeliveryItem[];
+  items: DeliveryItem[]
 }
 
 interface DeliveryDetailResponse {
-  delivery: Delivery;
-  order_items: DistributionOrderDetail["items"];
-  items: DeliveryItem[];
+  delivery: Delivery
+  order_items: DistributionOrderDetail['items']
+  items: DeliveryItem[]
 }
 
 interface ProductBatch {
-  id: number;
-  product_id: number;
-  batch_number: string;
-  expired_at: string | null;
-  quantity_remaining: number | string;
-  status: string;
-  product_name?: string;
+  id: number
+  product_id: number
+  batch_number: string
+  expired_at: string | null
+  quantity_remaining: number | string
+  status: string
+  product_name?: string
 }
 
 interface AllocationRow {
-  batch_id: number | null;
-  quantity: number | null;
+  batch_id: number | null
+  quantity: number | null
 }
 
-const route = useRoute();
-const router = useRouter();
+const route = useRoute()
+const router = useRouter()
 
-const loading = ref(false);
-const posting = ref(false);
+const loading = ref(false)
+const posting = ref(false)
 
-const orderDetail = ref<DistributionOrderDetail | null>(null);
-const deliveryDetail = ref<DeliveryDetailResponse | null>(null);
-const batches = ref<ProductBatch[]>([]);
+const orderDetail = ref<DistributionOrderDetail | null>(null)
+const deliveryDetail = ref<DeliveryDetailResponse | null>(null)
+const batches = ref<ProductBatch[]>([])
 
-const allocations = reactive<Record<number, AllocationRow[]>>({});
+const allocations = reactive<Record<number, AllocationRow[]>>({})
 
-const deliveryId = computed(() => Number(route.query.id));
-const orderId = computed(() => Number(route.query.order_id));
+const deliveryId = computed(() => Number(route.query.id))
+const orderId = computed(() => Number(route.query.order_id))
 
-const order = computed(() => orderDetail.value?.order ?? null);
-const orderItems = computed(() => deliveryDetail.value?.order_items ?? []);
+const order = computed(() => orderDetail.value?.order ?? null)
+const orderItems = computed(() => deliveryDetail.value?.order_items ?? [])
 const delivery = computed<DeliveryWithItems | null>(() => {
-  if (!deliveryDetail.value) return null;
+  if (!deliveryDetail.value) return null
 
   return {
     ...deliveryDetail.value.delivery,
     items: deliveryDetail.value.items ?? [],
-  };
-});
+  }
+})
 
 const previousDeliveries = computed(() => {
-  return (orderDetail.value as any)?.deliveries ?? [];
-});
+  return (orderDetail.value as any)?.deliveries ?? []
+})
 
 function getPreviouslyDispatched(distributionItemId: number): number {
-  let total = 0;
+  let total = 0
 
   for (const doc of previousDeliveries.value) {
     // Abaikan delivery yang sedang dibuka.
-    if (Number(doc.id) === deliveryId.value) continue;
+    if (Number(doc.id) === deliveryId.value) continue
 
-    if (doc.status !== "posted") continue;
+    if (doc.status !== 'posted') continue
 
     for (const item of doc.items ?? []) {
       if (Number(item.distribution_item_id) === distributionItemId) {
-        total += Number(item.quantity_dispatched || 0);
+        total += Number(item.quantity_dispatched || 0)
       }
     }
   }
 
-  return total;
+  return total
 }
 
 function getDispatchableQuantity(item: { id: number | string; quantity: number | string }): number {
-  return Math.max(0, Number(item.quantity) - getPreviouslyDispatched(Number(item.id)));
+  return Math.max(0, Number(item.quantity) - getPreviouslyDispatched(Number(item.id)))
 }
 
 const availableBatches = computed(() => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
 
   return batches.value
     .filter((batch) => {
-      const remaining = Number(batch.quantity_remaining || 0);
+      const remaining = Number(batch.quantity_remaining || 0)
 
-      if (remaining <= 0) return false;
+      if (remaining <= 0) return false
 
-      if (batch.status && batch.status !== "available") {
-        return false;
+      if (batch.status && batch.status !== 'available') {
+        return false
       }
 
       if (batch.expired_at) {
-        const expiry = new Date(`${batch.expired_at.substring(0, 10)}T00:00:00`);
+        const expiry = new Date(`${batch.expired_at.substring(0, 10)}T00:00:00`)
 
         if (!Number.isNaN(expiry.getTime()) && expiry < today) {
-          return false;
+          return false
         }
       }
 
-      return true;
+      return true
     })
     .sort((a, b) => {
       // Batch dengan tanggal kedaluwarsa terdekat diprioritaskan.
-      if (!a.expired_at) return 1;
-      if (!b.expired_at) return -1;
+      if (!a.expired_at) return 1
+      if (!b.expired_at) return -1
 
-      return a.expired_at.localeCompare(b.expired_at);
-    });
-});
+      return a.expired_at.localeCompare(b.expired_at)
+    })
+})
 
-const totalAllocated = computed(() => Object.values(allocations).reduce((total, rows) => total + rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0), 0));
+const totalAllocated = computed(() =>
+  Object.values(allocations).reduce((total, rows) => total + rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0), 0)
+)
 
 const canPost = computed(() => {
-  return !!delivery.value && delivery.value.status === "draft" && totalAllocated.value > 0;
-});
+  return !!delivery.value && delivery.value.status === 'draft' && totalAllocated.value > 0
+})
 
 function extractItems(response: any): any[] {
-  const candidates = [response?.data?.data?.items, response?.data?.items, response?.data?.data, response?.data];
+  const candidates = [response?.data?.data?.items, response?.data?.items, response?.data?.data, response?.data]
 
-  return candidates.find(Array.isArray) ?? [];
+  return candidates.find(Array.isArray) ?? []
 }
 
 function formatNumber(value: number | string): string {
-  return new Intl.NumberFormat("id-ID", {
+  return new Intl.NumberFormat('id-ID', {
     maximumFractionDigits: 3,
-  }).format(Number(value || 0));
+  }).format(Number(value || 0))
 }
 
 function formatDate(value: string | null | undefined): string {
-  if (!value) return "-";
+  if (!value) return '-'
 
-  const date = new Date(`${value.substring(0, 10)}T00:00:00`);
+  const date = new Date(`${value.substring(0, 10)}T00:00:00`)
 
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return value
 
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(date);
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
 }
 
 function deliveryStatusLabel(status: string): string {
   const labels: Record<string, string> = {
-    draft: "Draft",
-    posted: "Sudah Diposting",
-    cancelled: "Dibatalkan",
-  };
+    draft: 'Draft',
+    posted: 'Sudah Diposting',
+    cancelled: 'Dibatalkan',
+  }
 
-  return labels[status] ?? status;
+  return labels[status] ?? status
 }
 
 function deliveryStatusClass(status: string): string {
   const classes: Record<string, string> = {
-    draft: "bg-light text-secondary",
-    posted: "bg-success-subtle text-success",
-    cancelled: "bg-danger-subtle text-danger",
-  };
+    draft: 'bg-light text-secondary',
+    posted: 'bg-success-subtle text-success',
+    cancelled: 'bg-danger-subtle text-danger',
+  }
 
-  return classes[status] ?? "bg-light text-secondary";
+  return classes[status] ?? 'bg-light text-secondary'
 }
 
 function getBatchesForProduct(productId: number | string) {
-  return availableBatches.value.filter((batch) => Number(batch.product_id) === Number(productId));
+  return availableBatches.value.filter((batch) => Number(batch.product_id) === Number(productId))
 }
 
 function getBatch(id: number | null) {
-  if (!id) return undefined;
+  if (!id) return undefined
 
-  return batches.value.find((batch) => Number(batch.id) === Number(id));
+  return batches.value.find((batch) => Number(batch.id) === Number(id))
 }
 
 function addAllocation(distributionItemId: number) {
   if (!allocations[distributionItemId]) {
-    allocations[distributionItemId] = [];
+    allocations[distributionItemId] = []
   }
 
   allocations[distributionItemId].push({
     batch_id: null,
     quantity: null,
-  });
+  })
 }
 
 function removeAllocation(distributionItemId: number, index: number) {
-  allocations[distributionItemId]?.splice(index, 1);
+  allocations[distributionItemId]?.splice(index, 1)
 }
 
 function getAllocatedForBatch(batchId: number, currentRow?: AllocationRow) {
-  let total = 0;
+  let total = 0
 
   for (const rows of Object.values(allocations)) {
     for (const row of rows) {
-      if (row === currentRow) continue;
+      if (row === currentRow) continue
 
       if (Number(row.batch_id) === Number(batchId)) {
-        total += Number(row.quantity || 0);
+        total += Number(row.quantity || 0)
       }
     }
   }
 
-  return total;
+  return total
 }
 
 function getBatchRemaining(batch: ProductBatch, currentRow: AllocationRow) {
-  return Math.max(0, Number(batch.quantity_remaining) - getAllocatedForBatch(Number(batch.id), currentRow));
+  return Math.max(0, Number(batch.quantity_remaining) - getAllocatedForBatch(Number(batch.id), currentRow))
 }
 
 function getItemAllocated(distributionItemId: number) {
-  return (allocations[distributionItemId] ?? []).reduce((total, row) => total + Number(row.quantity || 0), 0);
+  return (allocations[distributionItemId] ?? []).reduce((total, row) => total + Number(row.quantity || 0), 0)
 }
 
 function getItemRemaining(item: { id: number | string; quantity: number | string }): number {
-  return Math.max(0, getDispatchableQuantity(item) - getItemAllocated(Number(item.id)));
+  return Math.max(0, getDispatchableQuantity(item) - getItemAllocated(Number(item.id)))
 }
 
 /**
@@ -234,198 +237,201 @@ function getItemRemaining(item: { id: number | string; quantity: number | string
  */
 function initializePostedAllocations(items: DeliveryItem[]) {
   for (const item of items) {
-    const distributionItemId = Number(item.distribution_item_id);
+    const distributionItemId = Number(item.distribution_item_id)
 
     if (!allocations[distributionItemId]) {
-      allocations[distributionItemId] = [];
+      allocations[distributionItemId] = []
     }
 
     allocations[distributionItemId].push({
       batch_id: Number(item.batch_id),
       quantity: Number(item.quantity_dispatched),
-    });
+    })
   }
 }
 
 async function loadBatches() {
   try {
-    const response = await api.get("/pharmacy/inventory-api/batches", {
+    const response = await api.get('/pharmacy/inventory-api/batches', {
       params: {
         per_page: 1000,
       },
-    });
+    })
 
     batches.value = extractItems(response).map((item: any) => ({
       id: Number(item.id),
       product_id: Number(item.product_id),
-      batch_number: String(item.batch_number ?? ""),
+      batch_number: String(item.batch_number ?? ''),
       expired_at: item.expired_at ?? null,
       quantity_remaining: item.quantity_remaining ?? 0,
-      status: String(item.status ?? ""),
-      product_name: item.product_name ?? "",
-    }));
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || "Gagal memuat daftar batch.");
+      status: String(item.status ?? ''),
+      product_name: item.product_name ?? '',
+    }))
+  } catch (e: unknown) {
+    toast.error(getApiErrorMessage(e, 'Terjadi kesalahan saat Transaksi Data.'))
   }
 }
 
 async function loadDetail() {
   if (!Number.isInteger(deliveryId.value) || deliveryId.value <= 0 || !Number.isInteger(orderId.value) || orderId.value <= 0) {
-    toast.error("ID pengiriman atau pesanan tidak valid.");
-    goBack();
-    return;
+    toast.error('ID pengiriman atau pesanan tidak valid.')
+    goBack()
+    return
   }
 
-  loading.value = true;
+  loading.value = true
 
   try {
-    const [orderResponse, deliveryResponse] = await Promise.all([distributionService.getOrderDetail(orderId.value), deliveryService.getDeliveryDetail(deliveryId.value)]);
+    const [orderResponse, deliveryResponse] = await Promise.all([
+      distributionService.getOrderDetail(orderId.value),
+      deliveryService.getDeliveryDetail(deliveryId.value),
+    ])
 
-    orderDetail.value = orderResponse;
-    deliveryDetail.value = deliveryResponse;
+    orderDetail.value = orderResponse
+    deliveryDetail.value = deliveryResponse
 
     if (Number(deliveryResponse.delivery.distribution_order_id) !== orderId.value) {
-      throw new Error("Dokumen pengiriman tidak terkait dengan pesanan tersebut.");
+      throw new Error('Dokumen pengiriman tidak terkait dengan pesanan tersebut.')
     }
 
     for (const item of orderItems.value) {
-      const itemId = Number(item.id);
+      const itemId = Number(item.id)
 
-      allocations[itemId] = [];
+      allocations[itemId] = []
 
-      if (deliveryResponse.delivery.status === "draft") {
+      if (deliveryResponse.delivery.status === 'draft') {
         allocations[itemId].push({
           batch_id: null,
           quantity: null,
-        });
+        })
       }
     }
 
-    if (deliveryResponse.delivery.status !== "draft") {
-      initializePostedAllocations(deliveryResponse.items ?? []);
+    if (deliveryResponse.delivery.status !== 'draft') {
+      initializePostedAllocations(deliveryResponse.items ?? [])
     }
 
-    await loadBatches();
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || "Gagal memuat detail pengiriman.");
+    await loadBatches()
+  } catch (e: unknown) {
+    toast.error(getApiErrorMessage(e, 'Terjadi kesalahan saat Transaksi Data.'))
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 function buildAllocationPayload(): DeliveryAllocationPayload {
-  const payload: DeliveryAllocationPayload = {};
+  const payload: DeliveryAllocationPayload = {}
 
   for (const [itemId, rows] of Object.entries(allocations)) {
-    const validRows = rows.filter((row) => Number(row.batch_id) > 0 && Number(row.quantity) > 0);
+    const validRows = rows.filter((row) => Number(row.batch_id) > 0 && Number(row.quantity) > 0)
 
     if (validRows.length > 0) {
       payload[Number(itemId)] = validRows.map((row) => ({
         batch_id: Number(row.batch_id),
         quantity: Number(row.quantity),
-      }));
+      }))
     }
   }
 
-  return payload;
+  return payload
 }
 
 function validateAllocations(): boolean {
   for (const item of orderItems.value) {
-    const itemId = Number(item.id);
-    const rows = allocations[itemId] ?? [];
+    const itemId = Number(item.id)
+    const rows = allocations[itemId] ?? []
 
-    let itemTotal = 0;
+    let itemTotal = 0
 
     for (const row of rows) {
-      if (!row.batch_id && !row.quantity) continue;
+      if (!row.batch_id && !row.quantity) continue
 
       if (!row.batch_id || !row.quantity || Number(row.quantity) <= 0) {
-        toast.warning("Pilih batch dan isi kuantitas pada setiap alokasi.");
-        return false;
+        toast.warning('Pilih batch dan isi kuantitas pada setiap alokasi.')
+        return false
       }
 
-      const batch = getBatch(row.batch_id);
+      const batch = getBatch(row.batch_id)
 
       if (!batch) {
-        toast.warning("Batch yang dipilih tidak ditemukan.");
-        return false;
+        toast.warning('Batch yang dipilih tidak ditemukan.')
+        return false
       }
 
       if (Number(batch.product_id) !== Number(item.product_id)) {
-        toast.warning("Batch tidak sesuai dengan produk pesanan.");
-        return false;
+        toast.warning('Batch tidak sesuai dengan produk pesanan.')
+        return false
       }
 
       if (Number(row.quantity) > getBatchRemaining(batch, row)) {
-        toast.warning(`Kuantitas melebihi stok tersedia pada batch ${batch.batch_number}.`);
-        return false;
+        toast.warning(`Kuantitas melebihi stok tersedia pada batch ${batch.batch_number}.`)
+        return false
       }
 
-      itemTotal += Number(row.quantity);
+      itemTotal += Number(row.quantity)
     }
 
     if (itemTotal > getDispatchableQuantity(item)) {
-      toast.warning(`Total alokasi melebihi kuantitas pesanan untuk ${item.product_name || `produk #${item.product_id}`}.`);
-      return false;
+      toast.warning(`Total alokasi melebihi kuantitas pesanan untuk ${item.product_name || `produk #${item.product_id}`}.`)
+      return false
     }
   }
 
-  return true;
+  return true
 }
 
 async function postDelivery() {
-  if (!delivery.value || !canPost.value) return;
+  if (!delivery.value || !canPost.value) return
 
-  if (!validateAllocations()) return;
+  if (!validateAllocations()) return
 
-  const payload = buildAllocationPayload();
+  const payload = buildAllocationPayload()
 
   if (Object.keys(payload).length === 0) {
-    toast.warning("Belum ada alokasi batch untuk dikirim.");
-    return;
+    toast.warning('Belum ada alokasi batch untuk dikirim.')
+    return
   }
 
-  const confirmed = window.confirm("Posting pengiriman sekarang? Stok batch akan dikurangi sesuai alokasi.");
+  const confirmed = window.confirm('Posting pengiriman sekarang? Stok batch akan dikurangi sesuai alokasi.')
 
-  if (!confirmed) return;
+  if (!confirmed) return
 
-  posting.value = true;
+  posting.value = true
 
   try {
-    await deliveryService.postDelivery(deliveryId.value, payload);
+    await deliveryService.postDelivery(deliveryId.value, payload)
 
-    toast.success("Pengiriman berhasil diposting.");
+    toast.success('Pengiriman berhasil diposting.')
 
     router.push({
-      path: "/pharmacy/distribution/distribution-order-detail",
+      path: '/pharmacy/distribution/distribution-order-detail',
       query: {
         id: String(orderId.value),
       },
-    });
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || "Gagal memposting pengiriman.");
+    })
+  } catch (e: unknown) {
+    toast.error(getApiErrorMessage(e, 'Terjadi kesalahan saat Transaksi Data.'))
   } finally {
-    posting.value = false;
+    posting.value = false
   }
 }
 
 function goBack() {
   if (orderId.value > 0) {
     router.push({
-      path: "/pharmacy/distribution/distribution-order-detail",
+      path: '/pharmacy/distribution/distribution-order-detail',
       query: {
         id: String(orderId.value),
       },
-    });
+    })
 
-    return;
+    return
   }
 
-  router.push("/pharmacy/distribution/distribution-orders");
+  router.push('/pharmacy/distribution/distribution-orders')
 }
 
-onMounted(loadDetail);
+onMounted(loadDetail)
 </script>
 
 <template>
@@ -436,13 +442,20 @@ onMounted(loadDetail);
         <p class="text-slate-500 mb-0">Alokasi batch dan kuantitas pengiriman.</p>
       </div>
 
-      <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200" @click="goBack">
+      <button
+        type="button"
+        class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+        @click="goBack"
+      >
         <i class="ti ti-arrow-left me-1"></i>
         Kembali
       </button>
     </div>
 
-    <div v-if="loading" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div
+      v-if="loading"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+    >
       <div class="p-5 text-center py-5">
         <div class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent text-primary-600"></div>
         <p class="text-slate-500 mt-2 mb-0">Memuat detail pengiriman...</p>
@@ -463,51 +476,51 @@ onMounted(loadDetail);
         <div class="p-5">
           <div class="grid grid-cols-12 g-3">
             <div class="col-span-12 md:col-span-4">
-              <label class="text-slate-500 small"> Nomor Pengiriman </label>
+              <label class="text-slate-500 small">Nomor Pengiriman</label>
               <div class="font-semibold">
                 {{ delivery.delivery_number }}
               </div>
             </div>
 
             <div class="col-span-12 md:col-span-4">
-              <label class="text-slate-500 small"> Nomor Pesanan </label>
+              <label class="text-slate-500 small">Nomor Pesanan</label>
               <div class="font-semibold">
                 {{ order.order_number }}
               </div>
             </div>
 
             <div class="col-span-12 md:col-span-4">
-              <label class="text-slate-500 small"> Tanggal Pengiriman </label>
+              <label class="text-slate-500 small">Tanggal Pengiriman</label>
               <div>
                 {{ formatDate(delivery.delivery_date) }}
               </div>
             </div>
 
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Penerima </label>
+              <label class="text-slate-500 small">Penerima</label>
               <div>
-                {{ delivery.recipient_name || "-" }}
+                {{ delivery.recipient_name || '-' }}
               </div>
             </div>
 
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Nomor Telepon </label>
+              <label class="text-slate-500 small">Nomor Telepon</label>
               <div>
-                {{ delivery.recipient_phone || "-" }}
+                {{ delivery.recipient_phone || '-' }}
               </div>
             </div>
 
             <div class="col-span-12">
-              <label class="text-slate-500 small"> Alamat Pengiriman </label>
+              <label class="text-slate-500 small">Alamat Pengiriman</label>
               <div>
-                {{ delivery.shipping_address || "-" }}
+                {{ delivery.shipping_address || '-' }}
               </div>
             </div>
 
             <div class="col-span-12">
-              <label class="text-slate-500 small"> Catatan </label>
+              <label class="text-slate-500 small">Catatan</label>
               <div>
-                {{ delivery.notes || "-" }}
+                {{ delivery.notes || '-' }}
               </div>
             </div>
           </div>
@@ -519,14 +532,18 @@ onMounted(loadDetail);
         <div class="card-header flex flex-wrap justify-between items-center gap-2">
           <div>
             <h5 class="mb-0">Alokasi Batch</h5>
-            <small class="text-slate-500"> Pilih batch untuk setiap produk yang akan dikirim. </small>
+            <small class="text-slate-500">Pilih batch untuk setiap produk yang akan dikirim.</small>
           </div>
 
-          <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 text-secondary"> Total alokasi: {{ formatNumber(totalAllocated) }} </span>
+          <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 text-secondary">
+            Total alokasi: {{ formatNumber(totalAllocated) }}
+          </span>
         </div>
 
         <div class="p-5">
-          <div v-if="delivery.status !== 'draft'" class="rounded-lg border px-4 py-3 text-sm alert-info mb-0">Dokumen ini sudah diproses. Alokasi batch tidak dapat diubah.</div>
+          <div v-if="delivery.status !== 'draft'" class="rounded-lg border px-4 py-3 text-sm alert-info mb-0">
+            Dokumen ini sudah diproses. Alokasi batch tidak dapat diubah.
+          </div>
 
           <template v-else>
             <div v-for="item in orderItems" :key="String(item.id)" class="border rounded p-3 mb-3">
@@ -536,7 +553,7 @@ onMounted(loadDetail);
                     {{ item.product_name || `Produk #${item.product_id}` }}
                   </h6>
                   <small class="text-slate-500">
-                    {{ item.sku || "-" }}
+                    {{ item.sku || '-' }}
                   </small>
                 </div>
 
@@ -559,11 +576,11 @@ onMounted(loadDetail);
                 </div>
 
                 <div class="col-span-12 md:col-span-3">
-                  <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300 small"> Kuantitas Kirim </label>
+                  <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300 small">Kuantitas Kirim</label>
                 </div>
 
                 <div class="col-span-12 md:col-span-3">
-                  <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300 small"> Stok Tersedia </label>
+                  <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300 small">Stok Tersedia</label>
                 </div>
 
                 <div class="col-md-1"></div>
@@ -571,10 +588,19 @@ onMounted(loadDetail);
 
               <div v-for="(row, index) in allocations[Number(item.id)]" :key="index" class="grid grid-cols-12 g-2 items-end mb-2">
                 <div class="col-md-5">
-                  <select v-model.number="row.batch_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" :disabled="posting">
+                  <select
+                    v-model.number="row.batch_id"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    :disabled="posting"
+                  >
                     <option :value="null">Pilih batch</option>
 
-                    <option v-for="batch in getBatchesForProduct(item.product_id)" :key="batch.id" :value="batch.id" :disabled="getBatchRemaining(batch, row) <= 0 && Number(row.batch_id) !== Number(batch.id)">
+                    <option
+                      v-for="batch in getBatchesForProduct(item.product_id)"
+                      :key="batch.id"
+                      :value="batch.id"
+                      :disabled="getBatchRemaining(batch, row) <= 0 && Number(row.batch_id) !== Number(batch.id)"
+                    >
                       {{ batch.batch_number }}
                       — Sisa
                       {{ formatNumber(getBatchRemaining(batch, row)) }}
@@ -592,24 +618,46 @@ onMounted(loadDetail);
                     min="0.001"
                     step="0.001"
                     placeholder="0"
-                    :max="row.batch_id && getBatch(Number(row.batch_id)) ? getBatchRemaining(getBatch(Number(row.batch_id))!, row) : undefined"
+                    :max="
+                      row.batch_id && getBatch(Number(row.batch_id)) ? getBatchRemaining(getBatch(Number(row.batch_id))!, row) : undefined
+                    "
                     :disabled="posting"
                   />
                 </div>
 
                 <div class="col-span-12 md:col-span-3">
-                  <input type="text" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" readonly :value="row.batch_id && getBatch(Number(row.batch_id)) ? formatNumber(getBatchRemaining(getBatch(Number(row.batch_id))!, row)) : '-'" />
+                  <input
+                    type="text"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    readonly
+                    :value="
+                      row.batch_id && getBatch(Number(row.batch_id))
+                        ? formatNumber(getBatchRemaining(getBatch(Number(row.batch_id))!, row))
+                        : '-'
+                    "
+                  />
                 </div>
 
                 <div class="col-md-1">
-                  <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 text-rose-600 w-full" title="Hapus alokasi" :disabled="posting" @click="removeAllocation(Number(item.id), index)">
+                  <button
+                    type="button"
+                    class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 w-full"
+                    title="Hapus alokasi"
+                    :disabled="posting"
+                    @click="removeAllocation(Number(item.id), index)"
+                  >
                     <i class="ti ti-trash"></i>
                   </button>
                 </div>
               </div>
 
               <div class="flex flex-wrap justify-between items-center mt-3">
-                <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200" :disabled="posting" @click="addAllocation(Number(item.id))">
+                <button
+                  type="button"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  :disabled="posting"
+                  @click="addAllocation(Number(item.id))"
+                >
                   <i class="ti ti-plus me-1"></i>
                   Tambah Batch
                 </button>
@@ -628,7 +676,12 @@ onMounted(loadDetail);
                 </div>
               </div>
 
-              <div v-if="getBatchesForProduct(item.product_id).length === 0" class="rounded-lg border px-4 py-3 text-sm border-amber-200 bg-amber-50 text-amber-800 mt-3 mb-0">Tidak ada batch dengan stok tersedia dan belum kedaluwarsa untuk produk ini.</div>
+              <div
+                v-if="getBatchesForProduct(item.product_id).length === 0"
+                class="rounded-lg border px-4 py-3 text-sm border-amber-200 bg-amber-50 text-amber-800 mt-3 mb-0"
+              >
+                Tidak ada batch dengan stok tersedia dan belum kedaluwarsa untuk produk ini.
+              </div>
             </div>
 
             <div v-if="orderItems.length === 0" class="text-center text-slate-500 py-4">Tidak ada item pada pesanan ini.</div>
@@ -647,12 +700,27 @@ onMounted(loadDetail);
           </div>
 
           <div class="flex gap-2">
-            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200" @click="goBack">Kembali</button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+              @click="goBack"
+            >
+              Kembali
+            </button>
 
-            <button v-if="delivery.status === 'draft'" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700" :disabled="posting || !canPost" @click="postDelivery">
-              <span v-if="posting" class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-1"></span>
+            <button
+              v-if="delivery.status === 'draft'"
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700"
+              :disabled="posting || !canPost"
+              @click="postDelivery"
+            >
+              <span
+                v-if="posting"
+                class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-1"
+              ></span>
               <i v-else class="ti ti-check me-1"></i>
-              {{ posting ? "Memproses..." : "Posting Pengiriman" }}
+              {{ posting ? 'Memproses...' : 'Posting Pengiriman' }}
             </button>
           </div>
         </div>
@@ -663,7 +731,13 @@ onMounted(loadDetail);
       <div class="p-5 text-center py-5">
         <i class="ti ti-file-off fs-1 text-slate-500"></i>
         <h6 class="mt-3">Dokumen pengiriman tidak ditemukan</h6>
-        <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 mt-2" @click="goBack">Kembali</button>
+        <button
+          type="button"
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 mt-2"
+          @click="goBack"
+        >
+          Kembali
+        </button>
       </div>
     </div>
   </div>

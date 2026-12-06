@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { inventoryService } from "../services/inventoryService";
-import type { InventoryPagination, ProductBatch } from "../types/inventory";
-import { useToast } from "@/shared/composables/useToast";
+import { onMounted, ref } from 'vue'
+import { inventoryService } from '../services/inventoryService'
+import type { InventoryPagination, ProductBatch } from '../types/inventory'
+import { useToast } from '@/shared/composables/useToast'
+import { formatDate, formatNumber } from '@/core/utils/formatter'
+import { formatCurrency } from '@/modules/sales/utils/format'
 
-const toast = useToast();
+const toast = useToast()
 
-const rows = ref<ProductBatch[]>([]);
-const loading = ref(false);
-const detailLoading = ref(false);
+const rows = ref<ProductBatch[]>([])
+const loading = ref(false)
+const detailLoading = ref(false)
 
-const search = ref("");
-const status = ref("");
-const page = ref(1);
-const perPage = ref(10);
+const search = ref('')
+const status = ref('')
+const page = ref(1)
+const perPage = ref(10)
 
-const selectedBatch = ref<ProductBatch | null>(null);
+const selectedBatch = ref<ProductBatch | null>(null)
 
 const pagination = ref<InventoryPagination>({
   page: 1,
@@ -24,10 +26,10 @@ const pagination = ref<InventoryPagination>({
   total_pages: 0,
   has_next: false,
   has_prev: false,
-});
+})
 
 async function loadData(): Promise<void> {
-  loading.value = true;
+  loading.value = true
 
   try {
     const result = await inventoryService.getBatches({
@@ -35,93 +37,67 @@ async function loadData(): Promise<void> {
       per_page: perPage.value,
       search: search.value.trim() || undefined,
       status: status.value || undefined,
-    });
+    })
 
-    rows.value = result.items ?? [];
-    pagination.value = result.pagination;
+    rows.value = result.items ?? []
+    pagination.value = result.pagination
   } catch (error) {
-    console.error("Gagal memuat batch:", error);
-    toast.error("Gagal memuat data batch.");
+    console.error('Gagal memuat batch:', error)
+    toast.error('Gagal memuat data batch.')
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 async function showDetail(id: number): Promise<void> {
-  detailLoading.value = true;
-  selectedBatch.value = null;
+  detailLoading.value = true
+  selectedBatch.value = null
 
   try {
-    selectedBatch.value = await inventoryService.getBatchDetail(id);
+    selectedBatch.value = await inventoryService.getBatchDetail(id)
   } catch (error) {
-    console.error("Gagal memuat detail batch:", error);
-    toast.error("Gagal memuat detail batch.");
+    console.error('Gagal memuat detail batch:', error)
+    toast.error('Gagal memuat detail batch.')
   } finally {
-    detailLoading.value = false;
+    detailLoading.value = false
   }
 }
 
 function searchData(): void {
-  page.value = 1;
-  selectedBatch.value = null;
-  loadData();
+  page.value = 1
+  selectedBatch.value = null
+  loadData()
 }
 
 function changePage(nextPage: number): void {
   if (nextPage < 1 || nextPage > pagination.value.total_pages || nextPage === page.value) {
-    return;
+    return
   }
 
-  page.value = nextPage;
-  selectedBatch.value = null;
-  loadData();
+  page.value = nextPage
+  selectedBatch.value = null
+  loadData()
 }
 
 function changePerPage(value: number | string): void {
-  perPage.value = Number(value);
-  page.value = 1;
-  selectedBatch.value = null;
-  loadData();
-}
-
-function formatNumber(value: number | string): string {
-  return new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
-}
-
-function formatCurrency(value: number | string): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value) || 0);
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "-";
-
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  perPage.value = Number(value)
+  page.value = 1
+  selectedBatch.value = null
+  loadData()
 }
 
 function isExpired(value: string | null): boolean {
-  if (!value) return false;
+  if (!value) return false
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
 
-  const expiry = new Date(`${value.slice(0, 10)}T00:00:00`);
+  const expiry = new Date(`${value.slice(0, 10)}T00:00:00`)
 
-  return expiry < today;
+  return expiry < today
 }
 
-onMounted(loadData);
+onMounted(loadData)
 </script>
 
 <template>
@@ -132,7 +108,11 @@ onMounted(loadData);
         <p class="text-slate-500 mb-0">Daftar batch, tanggal kedaluwarsa, dan sisa persediaan.</p>
       </div>
 
-      <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 mt-3 mt-md-0" :disabled="loading" @click="loadData">
+      <button
+        class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 mt-3 mt-md-0"
+        :disabled="loading"
+        @click="loadData"
+      >
         <i class="ti ti-refresh me-1"></i>
         Refresh
       </button>
@@ -143,12 +123,21 @@ onMounted(loadData);
         <div class="grid grid-cols-12 g-2 items-end mb-3">
           <div class="col-md-5">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Cari Batch / Produk</label>
-            <input v-model="search" type="search" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" placeholder="Nomor batch, SKU, atau nama produk..." @keyup.enter="searchData" />
+            <input
+              v-model="search"
+              type="search"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="Nomor batch, SKU, atau nama produk..."
+              @keyup.enter="searchData"
+            />
           </div>
 
           <div class="col-span-12 md:col-span-3">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Status</label>
-            <select v-model="status" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <select
+              v-model="status"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
               <option value="">Semua Status</option>
               <option value="available">Available</option>
             </select>
@@ -156,7 +145,11 @@ onMounted(loadData);
 
           <div class="col-span-12 md:col-span-2">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Per Halaman</label>
-            <select class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" :value="perPage" @change="changePerPage(($event.target as HTMLSelectElement).value)">
+            <select
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              :value="perPage"
+              @change="changePerPage(($event.target as HTMLSelectElement).value)"
+            >
               <option :value="10">10</option>
               <option :value="25">25</option>
               <option :value="50">50</option>
@@ -164,7 +157,11 @@ onMounted(loadData);
           </div>
 
           <div class="col-span-12 md:col-span-2">
-            <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 w-full" :disabled="loading" @click="searchData">
+            <button
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 w-full"
+              :disabled="loading"
+              @click="searchData"
+            >
               <i class="ti ti-search me-1"></i>
               Cari
             </button>
@@ -190,7 +187,9 @@ onMounted(loadData);
             <tbody>
               <tr v-if="loading">
                 <td colspan="9" class="text-center py-5">
-                  <div class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"></div>
+                  <div
+                    class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"
+                  ></div>
                   Memuat batch...
                 </td>
               </tr>
@@ -228,13 +227,22 @@ onMounted(loadData);
                 </td>
 
                 <td>
-                  <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium" :class="item.status === 'available' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'">
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
+                    :class="item.status === 'available' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'"
+                  >
                     {{ item.status }}
                   </span>
                 </td>
 
                 <td class="text-right">
-                  <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs border border-primary-600 text-primary-700 hover:bg-primary-50" :disabled="detailLoading" @click="showDetail(Number(item.id))">Detail</button>
+                  <button
+                    class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-primary-600 text-primary-700 hover:bg-primary-50"
+                    :disabled="detailLoading"
+                    @click="showDetail(Number(item.id))"
+                  >
+                    Detail
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -242,25 +250,49 @@ onMounted(loadData);
         </div>
 
         <div v-if="pagination.total > 0" class="flex flex-wrap items-center justify-between gap-3 mt-3">
-          <small class="text-slate-500"> Total {{ pagination.total }} batch · Halaman {{ pagination.page }} dari {{ pagination.total_pages }} </small>
+          <small class="text-slate-500">
+            Total {{ pagination.total }} batch · Halaman {{ pagination.page }} dari {{ pagination.total_pages }}
+          </small>
 
           <div class="btn-group">
-            <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50 px-2.5 py-1.5 text-xs" :disabled="!pagination.has_prev || loading" @click="changePage(page - 1)">Sebelumnya</button>
-            <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50 px-2.5 py-1.5 text-xs" :disabled="!pagination.has_next || loading" @click="changePage(page + 1)">Berikutnya</button>
+            <button
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+              :disabled="!pagination.has_prev || loading"
+              @click="changePage(page - 1)"
+            >
+              Sebelumnya
+            </button>
+            <button
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+              :disabled="!pagination.has_next || loading"
+              @click="changePage(page + 1)"
+            >
+              Berikutnya
+            </button>
           </div>
         </div>
       </div>
     </div>
 
-    <div v-if="detailLoading || selectedBatch" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4">
+    <div
+      v-if="detailLoading || selectedBatch"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4"
+    >
       <div class="card-header flex items-center justify-between">
         <h5 class="mb-0">Detail Product Batch</h5>
 
-        <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200" @click="selectedBatch = null">Tutup</button>
+        <button
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+          @click="selectedBatch = null"
+        >
+          Tutup
+        </button>
       </div>
 
       <div v-if="detailLoading" class="p-5 text-center py-4">
-        <div class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"></div>
+        <div
+          class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"
+        ></div>
         Memuat detail batch...
       </div>
 

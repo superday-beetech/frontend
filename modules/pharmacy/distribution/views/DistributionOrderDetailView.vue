@@ -1,190 +1,167 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
-import distributionService from "../services/distributionService";
-import type { DistributionOrderDetail, Delivery, DeliveryItem } from "../types/distribution";
+import distributionService from '../services/distributionService'
+import type { DistributionOrderDetail, Delivery, DeliveryItem } from '../types/distribution'
 
-import { useToast } from "@/shared/composables/useToast";
+import { useToast } from '@/shared/composables/useToast'
+import { formatDate, formatNumber } from '@/core/utils/formatter'
+import { formatCurrency } from '@/modules/sales/utils/format'
 
-const toast = useToast();
+const toast = useToast()
 
 interface DeliveryWithItems extends Delivery {
-  items?: DeliveryItem[];
+  items?: DeliveryItem[]
 }
 
-const route = useRoute();
-const router = useRouter();
+const route = useRoute()
+const router = useRouter()
 
-const loading = ref(false);
-const detail = ref<DistributionOrderDetail | null>(null);
+const loading = ref(false)
+const detail = ref<DistributionOrderDetail | null>(null)
 
-const orderId = computed(() => Number(route.query.id));
+const orderId = computed(() => Number(route.query.id))
 
 const deliveries = computed<DeliveryWithItems[]>(() => {
-  return (detail.value?.deliveries ?? []) as DeliveryWithItems[];
-});
+  return (detail.value?.deliveries ?? []) as DeliveryWithItems[]
+})
 
-const orderItems = computed(() => detail.value?.items ?? []);
+const orderItems = computed(() => detail.value?.items ?? [])
 
 const totalOrderedQuantity = computed(() => {
-  return orderItems.value.reduce((total, item) => total + Number(item.quantity || 0), 0);
-});
+  return orderItems.value.reduce((total, item) => total + Number(item.quantity || 0), 0)
+})
 
 const totalDeliveredQuantity = computed(() => {
   return deliveries.value
-    .filter((delivery) => delivery.status === "posted")
+    .filter((delivery) => delivery.status === 'posted')
     .reduce((total, delivery) => {
-      const items = delivery.items ?? [];
+      const items = delivery.items ?? []
 
-      return total + items.reduce((sum, item) => sum + Number(item.quantity_dispatched || 0), 0);
-    }, 0);
-});
+      return total + items.reduce((sum, item) => sum + Number(item.quantity_dispatched || 0), 0)
+    }, 0)
+})
 
 const remainingQuantity = computed(() => {
-  return Math.max(0, totalOrderedQuantity.value - totalDeliveredQuantity.value);
-});
+  return Math.max(0, totalOrderedQuantity.value - totalDeliveredQuantity.value)
+})
 
 const canCreateDelivery = computed(() => {
-  const status = detail.value?.order.status;
+  const status = detail.value?.order.status
 
-  return status !== "completed" && status !== "cancelled" && remainingQuantity.value > 0;
-});
-
-function formatCurrency(value: number | string | null | undefined): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
-}
-
-function formatNumber(value: number | string | null | undefined): string {
-  return new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 3,
-  }).format(Number(value || 0));
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "-";
-
-  const date = new Date(`${value.substring(0, 10)}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) return value;
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(date);
-}
+  return status !== 'completed' && status !== 'cancelled' && remainingQuantity.value > 0
+})
 
 function orderStatusLabel(status: string): string {
   const labels: Record<string, string> = {
-    draft: "Draft",
-    partially_delivered: "Sebagian Terkirim",
-    completed: "Selesai",
-    cancelled: "Dibatalkan",
-  };
+    draft: 'Draft',
+    partially_delivered: 'Sebagian Terkirim',
+    completed: 'Selesai',
+    cancelled: 'Dibatalkan',
+  }
 
-  return labels[status] ?? status;
+  return labels[status] ?? status
 }
 
 function orderStatusClass(status: string): string {
   const classes: Record<string, string> = {
-    draft: "bg-light text-secondary",
-    partially_delivered: "bg-warning-subtle text-warning",
-    completed: "bg-success-subtle text-success",
-    cancelled: "bg-danger-subtle text-danger",
-  };
+    draft: 'bg-light text-secondary',
+    partially_delivered: 'bg-warning-subtle text-warning',
+    completed: 'bg-success-subtle text-success',
+    cancelled: 'bg-danger-subtle text-danger',
+  }
 
-  return classes[status] ?? "bg-light text-secondary";
+  return classes[status] ?? 'bg-light text-secondary'
 }
 
 function deliveryStatusLabel(status: string): string {
   const labels: Record<string, string> = {
-    draft: "Draft",
-    posted: "Sudah Diposting",
-    cancelled: "Dibatalkan",
-  };
+    draft: 'Draft',
+    posted: 'Sudah Diposting',
+    cancelled: 'Dibatalkan',
+  }
 
-  return labels[status] ?? status;
+  return labels[status] ?? status
 }
 
 function deliveryStatusClass(status: string): string {
   const classes: Record<string, string> = {
-    draft: "bg-light text-secondary",
-    posted: "bg-success-subtle text-success",
-    cancelled: "bg-danger-subtle text-danger",
-  };
+    draft: 'bg-light text-secondary',
+    posted: 'bg-success-subtle text-success',
+    cancelled: 'bg-danger-subtle text-danger',
+  }
 
-  return classes[status] ?? "bg-light text-secondary";
+  return classes[status] ?? 'bg-light text-secondary'
 }
 
 async function loadDetail() {
   if (!Number.isInteger(orderId.value) || orderId.value <= 0) {
-    detail.value = null;
-    toast.error("ID pesanan tidak valid.");
-    router.replace("/pharmacy/distribution/distribution-order");
-    return;
+    detail.value = null
+    toast.error('ID pesanan tidak valid.')
+    router.replace('/pharmacy/distribution/distribution-order')
+    return
   }
 
-  loading.value = true;
+  loading.value = true
 
   try {
-    detail.value = await distributionService.getOrderDetail(orderId.value);
+    detail.value = await distributionService.getOrderDetail(orderId.value)
   } catch (error: any) {
-    detail.value = null;
+    detail.value = null
 
-    toast.error(error?.response?.data?.message || error?.message || "Gagal memuat detail pesanan.");
+    toast.error(error?.response?.data?.message || error?.message || 'Gagal memuat detail pesanan.')
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 function createDelivery() {
-  if (!detail.value || !canCreateDelivery.value) return;
+  if (!detail.value || !canCreateDelivery.value) return
 
   router.push({
-    path: "/pharmacy/distribution/delivery-form",
+    path: '/pharmacy/distribution/delivery-form',
     query: {
       order_id: String(detail.value.order.id),
     },
-  });
+  })
 }
 
 function openDelivery(delivery: Delivery) {
-  if (!detail.value) return;
+  if (!detail.value) return
 
   router.push({
-    path: "/pharmacy/distribution/delivery-detail",
+    path: '/pharmacy/distribution/delivery-detail',
     query: {
       id: String(delivery.id),
       order_id: String(detail.value.order.id),
     },
-  });
+  })
 }
 
 function goBack() {
-  router.push("/pharmacy/distribution/distribution-order");
+  router.push('/pharmacy/distribution/distribution-order')
 }
 
 watch(
   () => route.query.id,
   (newId, oldId) => {
     if (newId !== oldId) {
-      loadDetail();
+      loadDetail()
     }
-  },
-);
+  }
+)
 
-onMounted(loadDetail);
+onMounted(loadDetail)
 </script>
 
 <template>
   <div class="w-full">
     <!-- Loading -->
-    <div v-if="loading" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div
+      v-if="loading"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+    >
       <div class="p-5 text-center py-5">
         <div class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent text-primary-600"></div>
         <p class="text-slate-500 mt-2 mb-0">Memuat detail pesanan...</p>
@@ -200,7 +177,10 @@ onMounted(loadDetail);
               {{ detail.order.order_number }}
             </h4>
 
-            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium" :class="orderStatusClass(detail.order.status)">
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
+              :class="orderStatusClass(detail.order.status)"
+            >
               {{ orderStatusLabel(detail.order.status) }}
             </span>
           </div>
@@ -209,12 +189,21 @@ onMounted(loadDetail);
         </div>
 
         <div class="flex gap-2">
-          <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200" @click="goBack">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+            @click="goBack"
+          >
             <i class="ti ti-arrow-left me-1"></i>
             Kembali
           </button>
 
-          <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700" :disabled="!canCreateDelivery" @click="createDelivery">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700"
+            :disabled="!canCreateDelivery"
+            @click="createDelivery"
+          >
             <i class="ti ti-truck-delivery me-1"></i>
             Buat Pengiriman
           </button>
@@ -224,7 +213,9 @@ onMounted(loadDetail);
       <!-- Summary -->
       <div class="grid grid-cols-12 g-3 mb-4">
         <div class="col-sm-6 col-xl-3">
-          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
+          <div
+            class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full"
+          >
             <div class="p-5">
               <p class="text-slate-500 mb-1">Total Pesanan</p>
 
@@ -236,7 +227,9 @@ onMounted(loadDetail);
         </div>
 
         <div class="col-sm-6 col-xl-3">
-          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
+          <div
+            class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full"
+          >
             <div class="p-5">
               <p class="text-slate-500 mb-1">Total Terkirim</p>
 
@@ -248,7 +241,9 @@ onMounted(loadDetail);
         </div>
 
         <div class="col-sm-6 col-xl-3">
-          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
+          <div
+            class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full"
+          >
             <div class="p-5">
               <p class="text-slate-500 mb-1">Sisa Pengiriman</p>
 
@@ -260,7 +255,9 @@ onMounted(loadDetail);
         </div>
 
         <div class="col-sm-6 col-xl-3">
-          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
+          <div
+            class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full"
+          >
             <div class="p-5">
               <p class="text-slate-500 mb-1">Nilai Pesanan</p>
 
@@ -281,7 +278,7 @@ onMounted(loadDetail);
         <div class="p-5">
           <div class="grid grid-cols-12 g-3">
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Nomor Pesanan </label>
+              <label class="text-slate-500 small">Nomor Pesanan</label>
 
               <div class="font-semibold">
                 {{ detail.order.order_number }}
@@ -289,7 +286,7 @@ onMounted(loadDetail);
             </div>
 
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Pelanggan </label>
+              <label class="text-slate-500 small">Pelanggan</label>
 
               <div class="font-semibold">
                 {{ detail.order.customer_name || `Pelanggan #${detail.order.customer_id}` }}
@@ -297,7 +294,7 @@ onMounted(loadDetail);
             </div>
 
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Tanggal Pesanan </label>
+              <label class="text-slate-500 small">Tanggal Pesanan</label>
 
               <div>
                 {{ formatDate(detail.order.order_date) }}
@@ -305,7 +302,7 @@ onMounted(loadDetail);
             </div>
 
             <div class="col-span-12 md:col-span-6">
-              <label class="text-slate-500 small"> Rencana Pengiriman </label>
+              <label class="text-slate-500 small">Rencana Pengiriman</label>
 
               <div>
                 {{ formatDate(detail.order.requested_delivery_date) }}
@@ -313,10 +310,10 @@ onMounted(loadDetail);
             </div>
 
             <div class="col-span-12">
-              <label class="text-slate-500 small"> Catatan </label>
+              <label class="text-slate-500 small">Catatan</label>
 
               <div>
-                {{ detail.order.notes || "-" }}
+                {{ detail.order.notes || '-' }}
               </div>
             </div>
           </div>
@@ -331,7 +328,9 @@ onMounted(loadDetail);
 
         <div class="p-5">
           <div class="w-full overflow-x-auto">
-            <table class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle">
+            <table
+              class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle"
+            >
               <thead>
                 <tr>
                   <th>Produk</th>
@@ -350,7 +349,7 @@ onMounted(loadDetail);
                     </div>
 
                     <small class="text-slate-500">
-                      {{ item.sku || "-" }}
+                      {{ item.sku || '-' }}
                     </small>
                   </td>
 
@@ -380,7 +379,7 @@ onMounted(loadDetail);
 
           <!-- Order Totals -->
           <div class="grid grid-cols-12 justify-end">
-            <div class="col-span-12 md:col-span-6 col-span-12 lg:col-span-4">
+            <div class="col-span-12 md:col-span-6 lg:col-span-4">
               <div class="flex justify-between mb-2">
                 <span class="text-slate-500">Subtotal</span>
 
@@ -424,7 +423,9 @@ onMounted(loadDetail);
         <div class="card-header flex justify-between items-center">
           <h5 class="mb-0">Riwayat Pengiriman</h5>
 
-          <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 text-secondary"> {{ deliveries.length }} Dokumen </span>
+          <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 text-secondary">
+            {{ deliveries.length }} Dokumen
+          </span>
         </div>
 
         <div class="p-5">
@@ -435,7 +436,9 @@ onMounted(loadDetail);
           </div>
 
           <div v-else class="w-full overflow-x-auto">
-            <table class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle">
+            <table
+              class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle"
+            >
               <thead>
                 <tr>
                   <th>Nomor Pengiriman</th>
@@ -457,17 +460,24 @@ onMounted(loadDetail);
                   </td>
 
                   <td>
-                    {{ delivery.recipient_name || "-" }}
+                    {{ delivery.recipient_name || '-' }}
                   </td>
 
                   <td>
-                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium" :class="deliveryStatusClass(delivery.status)">
+                    <span
+                      class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
+                      :class="deliveryStatusClass(delivery.status)"
+                    >
                       {{ deliveryStatusLabel(delivery.status) }}
                     </span>
                   </td>
 
                   <td class="text-center">
-                    <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200" @click="openDelivery(delivery)">
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      @click="openDelivery(delivery)"
+                    >
                       <i class="ti ti-eye me-1"></i>
                       Detail
                     </button>
@@ -487,7 +497,13 @@ onMounted(loadDetail);
 
         <h6 class="mt-3">Data pesanan tidak tersedia</h6>
 
-        <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 mt-2" @click="goBack">Kembali ke Daftar Pesanan</button>
+        <button
+          type="button"
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 mt-2"
+          @click="goBack"
+        >
+          Kembali ke Daftar Pesanan
+        </button>
       </div>
     </div>
   </div>

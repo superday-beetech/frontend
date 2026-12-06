@@ -6,7 +6,7 @@ import { http as api } from '@/core/api/client'
 import { useToast } from '@/shared/composables/useToast'
 import { useConfirm } from '@/shared/composables/useConfirm'
 import { useModal } from '@/shared/composables/useModal'
-
+import { createEnvelopeError, getApiErrorMessage } from '@/core/api/errors'
 import purchaseOrderService from '../services/purchaseOrderService'
 
 import PurchaseOrderFormModal from '../components/PurchaseOrderFormModal.vue'
@@ -16,6 +16,8 @@ import OptionSelect from '@/shared/components/ui/form/OptionSelect.vue'
 import type { OptionItem } from '@/shared/composables/useOption'
 
 import type { CreatePurchaseOrderPayload, PurchaseOrder, PurchaseOrderPagination } from '../types/purchaseOrder'
+import { formatDate } from '@/core/utils/formatter.ts'
+import { formatCurrency } from '@/modules/sales/utils/format.ts'
 
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -89,15 +91,12 @@ const statusFilterOptions: OptionItem[] = [
   { value: 'received', label: 'Received' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
-const getErrorMessage = (message?: string | string[] | null): string => {
-  if (Array.isArray(message)) return message.join(', ')
-  return message || 'Terjadi kesalahan saat memproses Purchase Order.'
-}
+
 async function loadMasterOptions() {
   try {
     const [supplierResponse, productResponse] = await Promise.all([
-      api.get('/pharmacy/supplier-api'),
-      api.get('/pharmacy/product-api', {
+      api.get('/master/supplier-api'),
+      api.get('/master/product-api', {
         params: { per_page: 100 },
       }),
     ])
@@ -112,7 +111,6 @@ async function loadMasterOptions() {
 
 async function loadOrders(page = 1) {
   loading.value = true
-
   try {
     const response = await purchaseOrderService.getAll({
       search: filters.search.trim() || undefined,
@@ -123,18 +121,18 @@ async function loadOrders(page = 1) {
     })
 
     if (response.error) {
-      throw new Error(getErrorMessage(response.message))
+      throw createEnvelopeError(response.message)
     }
 
     if (!response.data) {
-      throw new Error(getErrorMessage(response.message))
+      throw createEnvelopeError('Data Purchase Order tidak tersedia.')
     }
 
     orders.value = response.data.items ?? []
     pagination.value = response.data.pagination
-  } catch (error: any) {
+  } catch (error) {
     console.error(error)
-    toast.error(error?.message || 'Gagal mengambil data Purchase Order.')
+    toast.error(getApiErrorMessage(error, 'Gagal mengambil data Purchase Order.'))
   } finally {
     loading.value = false
   }
@@ -171,67 +169,58 @@ function openCreateModal() {
 
 async function createOrder(payload: CreatePurchaseOrderPayload) {
   if (saving.value) return
-
   saving.value = true
-
+  modalStore.setBusy(true) // ← TAMBAH
   try {
     const response = await purchaseOrderService.create(payload)
-
-    if (response.error) {
-      throw new Error(getErrorMessage(response.message))
-    }
-
+    if (response.error) throw createEnvelopeError(response.message)
     modalStore.close()
     toast.success('Purchase Order berhasil dibuat.')
-
     await loadOrders(1)
-  } catch (error: any) {
+  } catch (error) {
     console.error(error)
-    toast.error(error?.response?.data?.message || error?.message || 'Gagal membuat Purchase Order.')
+    toast.error(getApiErrorMessage(error, 'Gagal membuat Purchase Order.'))
   } finally {
     saving.value = false
+    modalStore.setBusy(false) // ← TAMBAH
+  }
+}
+
+async function updateOrder(id: number, payload: CreatePurchaseOrderPayload) {
+  if (saving.value) return
+  saving.value = true
+  modalStore.setBusy(true) // ← TAMBAH (sebelumnya tidak ada guard sama sekali)
+  try {
+    const response = await purchaseOrderService.update(id, payload)
+    if (response.error) throw createEnvelopeError(response.message)
+    modalStore.close()
+    toast.success('Purchase Order berhasil diperbarui.')
+    await loadOrders(pagination.value.page)
+  } catch (error) {
+    console.error(error)
+    toast.error(getApiErrorMessage(error, 'Gagal memperbarui Purchase Order.'))
+  } finally {
+    saving.value = false
+    modalStore.setBusy(false) // ← TAMBAH
   }
 }
 
 async function openDetail(order: PurchaseOrder) {
   try {
     const response = await purchaseOrderService.getById(order.id)
-
-    if (response.error) {
-      throw new Error(getErrorMessage(response.message))
-    }
+    if (response.error) throw createEnvelopeError(response.message)
 
     modalStore.open({
       title: `Detail Purchase Order - ${order.order_number}`,
       component: PurchaseOrderDetailModal,
       size: 'xl',
       centered: true,
-      props: {
-        order: response.data,
-      },
+      props: { order: response.data },
     })
-  } catch (error: any) {
+  } catch (error) {
     console.error(error)
-    toast.error(error?.message || 'Gagal mengambil detail Purchase Order.')
+    toast.error(getApiErrorMessage(error, 'Gagal mengambil detail Purchase Order.'))
   }
-}
-
-function formatCurrency(value: number | string) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(Number(value ?? 0))
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return '-'
-
-  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
 }
 
 function statusClass(status: string) {
@@ -255,10 +244,7 @@ async function openEditModal(order: PurchaseOrder) {
 
   try {
     const response = await purchaseOrderService.getById(order.id)
-
-    if (response.error) {
-      throw new Error(getErrorMessage(response.message))
-    }
+    if (response.error) throw createEnvelopeError(response.message)
 
     modalStore.open({
       title: `Edit Purchase Order - ${order.order_number}`,
@@ -274,25 +260,9 @@ async function openEditModal(order: PurchaseOrder) {
         await updateOrder(order.id, value as CreatePurchaseOrderPayload)
       },
     })
-  } catch (error: any) {
-    toast.error(error?.message || 'Gagal mengambil data Purchase Order.')
-  }
-}
-
-async function updateOrder(id: number, payload: CreatePurchaseOrderPayload) {
-  try {
-    const response = await purchaseOrderService.update(id, payload)
-
-    if (response.error) {
-      throw new Error(getErrorMessage(response.message))
-    }
-
-    modalStore.close()
-    toast.success('Purchase Order berhasil diperbarui.')
-
-    await loadOrders(pagination.value.page)
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || 'Gagal memperbarui Purchase Order.')
+  } catch (error) {
+    console.error(error)
+    toast.error(getApiErrorMessage(error, 'Gagal mengambil data Purchase Order.'))
   }
 }
 
@@ -310,11 +280,12 @@ async function approveOrder(order: PurchaseOrder) {
 
   try {
     const response = await purchaseOrderService.approve(order.id)
-    if (response.error) throw new Error(getErrorMessage(response.message))
+    if (response.error) throw createEnvelopeError(response.message)
     toast.success('Purchase Order berhasil disetujui.')
     await loadOrders(pagination.value.page)
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || 'Gagal menyetujui Purchase Order.')
+  } catch (error) {
+    console.error(error)
+    toast.error(getApiErrorMessage(error, 'Gagal menyetujui Purchase Order.'))
   }
 }
 
@@ -335,18 +306,16 @@ async function deleteOrder(order: PurchaseOrder) {
 
   try {
     const response = await purchaseOrderService.delete(order.id)
-
-    if (response.error) {
-      throw new Error(getErrorMessage(response.message))
-    }
+    if (response.error) throw createEnvelopeError(response.message)
 
     toast.success('Purchase Order berhasil dihapus.')
 
     const currentPage = orders.value.length === 1 && pagination.value.page > 1 ? pagination.value.page - 1 : pagination.value.page
 
     await loadOrders(currentPage)
-  } catch (error: any) {
-    toast.error(error?.response?.data?.message || error?.message || 'Gagal menghapus Purchase Order.')
+  } catch (error) {
+    console.error(error)
+    toast.error(getApiErrorMessage(error, 'Gagal menghapus Purchase Order.'))
   }
 }
 

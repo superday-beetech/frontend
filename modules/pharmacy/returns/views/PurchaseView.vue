@@ -1,167 +1,166 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { http as api } from "@/core/api/client";
+import { computed, onMounted, ref } from 'vue'
+import { http as api } from '@/core/api/client'
+import { formatCurrency } from '@/modules/sales/utils/format'
 
 interface PurchaseReturn {
-  id: number;
-  return_number: string;
-  supplier_id: number;
-  supplier_name: string;
-  goods_receipt_id: number;
-  receipt_number: string;
-  return_date: string;
-  status: string;
-  reason: string | null;
-  total_amount: number;
-  notes: string | null;
-  created_at?: string;
-  items?: PurchaseReturnItem[];
+  id: number
+  return_number: string
+  supplier_id: number
+  supplier_name: string
+  goods_receipt_id: number
+  receipt_number: string
+  return_date: string
+  status: string
+  reason: string | null
+  total_amount: number
+  notes: string | null
+  created_at?: string
+  items?: PurchaseReturnItem[]
 }
 
 interface PurchaseReturnItem {
-  id: number;
-  product_name: string;
-  sku?: string;
-  batch_number: string;
-  quantity: number;
-  unit_cost: number;
-  subtotal: number;
-  notes?: string;
+  id: number
+  product_name: string
+  sku?: string
+  batch_number: string
+  quantity: number
+  unit_cost: number
+  subtotal: number
+  notes?: string
 }
 
-const returns = ref<PurchaseReturn[]>([]);
-const selectedReturn = ref<PurchaseReturn | null>(null);
+const returns = ref<PurchaseReturn[]>([])
+const selectedReturn = ref<PurchaseReturn | null>(null)
 
-const loading = ref(false);
-const loadingDetail = ref(false);
-const posting = ref(false);
+const loading = ref(false)
+const loadingDetail = ref(false)
+const posting = ref(false)
 
-const errorMessage = ref("");
-const successMessage = ref("");
+const errorMessage = ref('')
+const successMessage = ref('')
 
-const search = ref("");
-const statusFilter = ref("");
+const search = ref('')
+const statusFilter = ref('')
 
 const filteredReturns = computed(() => {
-  const keyword = search.value.toLowerCase().trim();
+  const keyword = search.value.toLowerCase().trim()
 
   return returns.value.filter((item) => {
-    const matchesSearch = !keyword || item.return_number?.toLowerCase().includes(keyword) || item.supplier_name?.toLowerCase().includes(keyword) || item.receipt_number?.toLowerCase().includes(keyword);
+    const matchesSearch =
+      !keyword ||
+      item.return_number?.toLowerCase().includes(keyword) ||
+      item.supplier_name?.toLowerCase().includes(keyword) ||
+      item.receipt_number?.toLowerCase().includes(keyword)
 
-    const matchesStatus = !statusFilter.value || item.status === statusFilter.value;
+    const matchesStatus = !statusFilter.value || item.status === statusFilter.value
 
-    return matchesSearch && matchesStatus;
-  });
-});
+    return matchesSearch && matchesStatus
+  })
+})
 
 function getResponseData(response: any): any {
-  return response?.data?.data;
-}
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
+  return response?.data?.data
 }
 
 function formatDate(value: string): string {
-  if (!value) return "-";
+  if (!value) return '-'
 
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
 
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
 }
 
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
-    draft: "Draft",
-    posted: "Sudah Diposting",
-    cancelled: "Dibatalkan",
-  };
+    draft: 'Draft',
+    posted: 'Sudah Diposting',
+    cancelled: 'Dibatalkan',
+  }
 
-  return labels[status] || status;
+  return labels[status] || status
 }
 
 function statusClass(status: string): string {
   const classes: Record<string, string> = {
-    draft: "bg-warning text-dark",
-    posted: "bg-success",
-    cancelled: "bg-danger",
-  };
+    draft: 'bg-warning text-dark',
+    posted: 'bg-success',
+    cancelled: 'bg-danger',
+  }
 
-  return classes[status] || "bg-secondary";
+  return classes[status] || 'bg-secondary'
 }
 
 async function loadReturns() {
-  loading.value = true;
-  errorMessage.value = "";
+  loading.value = true
+  errorMessage.value = ''
 
   try {
-    const response = await api.get("/pharmacy/returns-api/list-purchase");
+    const response = await api.get('/pharmacy/returns-api/list-purchase')
 
-    const data = getResponseData(response);
+    const data = getResponseData(response)
 
-    returns.value = Array.isArray(data) ? data : [];
+    returns.value = Array.isArray(data) ? data : []
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.message || "Gagal mengambil daftar Purchase Return.";
+    errorMessage.value = error.response?.data?.message || 'Gagal mengambil daftar Purchase Return.'
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 async function showDetail(id: number) {
-  selectedReturn.value = null;
-  loadingDetail.value = true;
-  errorMessage.value = "";
+  selectedReturn.value = null
+  loadingDetail.value = true
+  errorMessage.value = ''
 
   try {
-    const response = await api.get(`/pharmacy/returns-api/show-purchase/${id}`);
+    const response = await api.get(`/pharmacy/returns-api/show-purchase/${id}`)
 
-    selectedReturn.value = getResponseData(response);
+    selectedReturn.value = getResponseData(response)
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.message || "Gagal mengambil detail Purchase Return.";
+    errorMessage.value = error.response?.data?.message || 'Gagal mengambil detail Purchase Return.'
   } finally {
-    loadingDetail.value = false;
+    loadingDetail.value = false
   }
 }
 
 async function postReturn(item: PurchaseReturn) {
-  if (item.status !== "draft") {
-    return;
+  if (item.status !== 'draft') {
+    return
   }
 
-  const confirmed = window.confirm(`Posting Purchase Return ${item.return_number}?\n\n` + "Stok batch akan dikurangi dan transaksi tidak dapat diposting ulang.");
+  const confirmed = window.confirm(
+    `Posting Purchase Return ${item.return_number}?\n\n` + 'Stok batch akan dikurangi dan transaksi tidak dapat diposting ulang.'
+  )
 
-  if (!confirmed) return;
+  if (!confirmed) return
 
-  posting.value = true;
-  errorMessage.value = "";
-  successMessage.value = "";
+  posting.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
 
   try {
-    const response = await api.post(`/pharmacy/returns-api/post-purchase/${item.id}`);
+    const response = await api.post(`/pharmacy/returns-api/post-purchase/${item.id}`)
 
-    successMessage.value = response.data?.message || "Purchase Return berhasil diposting.";
+    successMessage.value = response.data?.message || 'Purchase Return berhasil diposting.'
 
-    await loadReturns();
+    await loadReturns()
 
     if (selectedReturn.value?.id === item.id) {
-      await showDetail(item.id);
+      await showDetail(item.id)
     }
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.message || "Gagal memposting Purchase Return.";
+    errorMessage.value = error.response?.data?.message || 'Gagal memposting Purchase Return.'
   } finally {
-    posting.value = false;
+    posting.value = false
   }
 }
 
-onMounted(loadReturns);
+onMounted(loadReturns)
 </script>
 
 <template>
@@ -172,18 +171,30 @@ onMounted(loadReturns);
         <p class="text-slate-500 mb-0">Pengelolaan retur pembelian kepada supplier.</p>
       </div>
 
-      <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700" @click="$router.push('/pharmacy/returns/purchase/purchase-create')">
+      <button
+        type="button"
+        class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700"
+        @click="$router.push('/pharmacy/returns/purchase/purchase-create')"
+      >
         <i class="ti ti-plus me-1"></i>
         Buat Purchase Return
       </button>
     </div>
 
-    <div v-if="errorMessage" class="rounded-lg border px-4 py-3 text-sm border-rose-200 bg-rose-50 text-rose-800 alert-dismissible" role="alert">
+    <div
+      v-if="errorMessage"
+      class="rounded-lg border px-4 py-3 text-sm border-rose-200 bg-rose-50 text-rose-800 alert-dismissible"
+      role="alert"
+    >
       {{ errorMessage }}
       <button type="button" class="btn-close" @click="errorMessage = ''"></button>
     </div>
 
-    <div v-if="successMessage" class="rounded-lg border px-4 py-3 text-sm border-emerald-200 bg-emerald-50 text-emerald-800 alert-dismissible" role="alert">
+    <div
+      v-if="successMessage"
+      class="rounded-lg border px-4 py-3 text-sm border-emerald-200 bg-emerald-50 text-emerald-800 alert-dismissible"
+      role="alert"
+    >
       {{ successMessage }}
       <button type="button" class="btn-close" @click="successMessage = ''"></button>
     </div>
@@ -193,12 +204,20 @@ onMounted(loadReturns);
         <div class="grid grid-cols-12 g-3">
           <div class="col-span-12 md:col-span-6">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Pencarian</label>
-            <input v-model="search" type="search" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" placeholder="Nomor retur, supplier, atau receipt..." />
+            <input
+              v-model="search"
+              type="search"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="Nomor retur, supplier, atau receipt..."
+            />
           </div>
 
           <div class="col-span-12 md:col-span-3">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Status</label>
-            <select v-model="statusFilter" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <select
+              v-model="statusFilter"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
               <option value="">Semua Status</option>
               <option value="draft">Draft</option>
               <option value="posted">Sudah Diposting</option>
@@ -207,7 +226,12 @@ onMounted(loadReturns);
           </div>
 
           <div class="col-span-12 md:col-span-3 flex items-end">
-            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50 w-full" :disabled="loading" @click="loadReturns">
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50 w-full"
+              :disabled="loading"
+              @click="loadReturns"
+            >
               <i class="ti ti-refresh me-1"></i>
               Muat Ulang
             </button>
@@ -220,7 +244,9 @@ onMounted(loadReturns);
       <div class="card-header flex justify-between items-center">
         <h5 class="mb-0">Daftar Purchase Return</h5>
 
-        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-primary"> {{ filteredReturns.length }} Transaksi </span>
+        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-primary">
+          {{ filteredReturns.length }} Transaksi
+        </span>
       </div>
 
       <div class="p-5">
@@ -256,9 +282,9 @@ onMounted(loadReturns);
 
                 <td>{{ formatDate(item.return_date) }}</td>
 
-                <td>{{ item.supplier_name || "-" }}</td>
+                <td>{{ item.supplier_name || '-' }}</td>
 
-                <td>{{ item.receipt_number || "-" }}</td>
+                <td>{{ item.receipt_number || '-' }}</td>
 
                 <td class="text-right">
                   {{ formatCurrency(item.total_amount) }}
@@ -272,11 +298,23 @@ onMounted(loadReturns);
 
                 <td class="text-center">
                   <div class="flex justify-center gap-1">
-                    <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs border border-primary-600 text-primary-700 hover:bg-primary-50" title="Detail" @click="showDetail(item.id)">
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-primary-600 text-primary-700 hover:bg-primary-50"
+                      title="Detail"
+                      @click="showDetail(item.id)"
+                    >
                       <i class="ti ti-eye"></i>
                     </button>
 
-                    <button v-if="item.status === 'draft'" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs btn-success" title="Posting" :disabled="posting" @click="postReturn(item)">
+                    <button
+                      v-if="item.status === 'draft'"
+                      type="button"
+                      class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-success"
+                      title="Posting"
+                      :disabled="posting"
+                      @click="postReturn(item)"
+                    >
                       <i class="ti ti-check"></i>
                     </button>
                   </div>
@@ -288,21 +326,31 @@ onMounted(loadReturns);
       </div>
     </div>
 
-    <div v-if="loadingDetail" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4">
+    <div
+      v-if="loadingDetail"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4"
+    >
       <div class="p-5 text-center py-4">
         <div class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent text-primary-600"></div>
         <p class="text-slate-500 mt-2 mb-0">Memuat detail retur...</p>
       </div>
     </div>
 
-    <div v-if="selectedReturn" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4">
+    <div
+      v-if="selectedReturn"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mt-4"
+    >
       <div class="card-header flex justify-between items-center">
         <div>
           <h5 class="mb-1">Detail {{ selectedReturn.return_number }}</h5>
-          <small class="text-slate-500"> Purchase Return #{{ selectedReturn.id }} </small>
+          <small class="text-slate-500">Purchase Return #{{ selectedReturn.id }}</small>
         </div>
 
-        <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs border border-slate-300 text-slate-700 hover:bg-slate-50" @click="selectedReturn = null">
+        <button
+          type="button"
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+          @click="selectedReturn = null"
+        >
           <i class="ti ti-x me-1"></i>
           Tutup
         </button>
@@ -312,12 +360,12 @@ onMounted(loadReturns);
         <div class="grid grid-cols-12 g-3 mb-4">
           <div class="col-span-12 md:col-span-3">
             <small class="text-slate-500 block">Supplier</small>
-            <strong>{{ selectedReturn.supplier_name || "-" }}</strong>
+            <strong>{{ selectedReturn.supplier_name || '-' }}</strong>
           </div>
 
           <div class="col-span-12 md:col-span-3">
             <small class="text-slate-500 block">Goods Receipt</small>
-            <strong>{{ selectedReturn.receipt_number || "-" }}</strong>
+            <strong>{{ selectedReturn.receipt_number || '-' }}</strong>
           </div>
 
           <div class="col-span-12 md:col-span-3">
@@ -334,12 +382,12 @@ onMounted(loadReturns);
 
           <div class="col-span-12 md:col-span-6">
             <small class="text-slate-500 block">Alasan</small>
-            {{ selectedReturn.reason || "-" }}
+            {{ selectedReturn.reason || '-' }}
           </div>
 
           <div class="col-span-12 md:col-span-6">
             <small class="text-slate-500 block">Catatan</small>
-            {{ selectedReturn.notes || "-" }}
+            {{ selectedReturn.notes || '-' }}
           </div>
         </div>
 
@@ -361,11 +409,11 @@ onMounted(loadReturns);
             <tbody>
               <tr v-for="item in selectedReturn.items || []" :key="item.id">
                 <td>
-                  <strong>{{ item.product_name || "-" }}</strong>
-                  <small v-if="item.sku" class="block text-slate-500"> SKU: {{ item.sku }} </small>
+                  <strong>{{ item.product_name || '-' }}</strong>
+                  <small v-if="item.sku" class="block text-slate-500">SKU: {{ item.sku }}</small>
                 </td>
 
-                <td>{{ item.batch_number || "-" }}</td>
+                <td>{{ item.batch_number || '-' }}</td>
 
                 <td class="text-right">{{ item.quantity }}</td>
 
@@ -377,7 +425,7 @@ onMounted(loadReturns);
                   {{ formatCurrency(item.subtotal) }}
                 </td>
 
-                <td>{{ item.notes || "-" }}</td>
+                <td>{{ item.notes || '-' }}</td>
               </tr>
 
               <tr v-if="!selectedReturn.items?.length">
@@ -398,7 +446,12 @@ onMounted(loadReturns);
         </div>
 
         <div v-if="selectedReturn.status === 'draft'" class="text-right mt-3">
-          <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-success" :disabled="posting" @click="postReturn(selectedReturn)">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-success"
+            :disabled="posting"
+            @click="postReturn(selectedReturn)"
+          >
             <i class="ti ti-check me-1"></i>
             Posting Purchase Return
           </button>

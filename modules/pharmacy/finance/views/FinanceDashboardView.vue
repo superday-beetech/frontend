@@ -1,195 +1,188 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { useToast } from "@/shared/composables/useToast";
-import financeService from "../services/financeService";
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useToast } from '@/shared/composables/useToast'
+import financeService from '../services/financeService'
+import { formatCurrency } from '@/modules/sales/utils/format'
+import { formatDate } from '@/core/utils/formatter'
 
-const toast = useToast();
+const toast = useToast()
 
 interface FinanceRow {
-  id: number;
-  number: string;
-  date: string;
-  amount: number;
-  description: string;
-  type: string;
-  referenceType?: string;
+  id: number
+  number: string
+  date: string
+  amount: number
+  description: string
+  type: string
+  referenceType?: string
 }
 
 interface DateFilter {
-  date_from?: string;
-  date_to?: string;
+  date_from?: string
+  date_to?: string
 }
 
-const loading = ref(false);
+const loading = ref(false)
 
 const filters = reactive({
-  date_from: "",
-  date_to: "",
-});
+  date_from: '',
+  date_to: '',
+})
 
-const supplierPayments = ref<any[]>([]);
-const customerPayments = ref<any[]>([]);
-const expenses = ref<any[]>([]);
-const cashTransactions = ref<any[]>([]);
+const supplierPayments = ref<any[]>([])
+const customerPayments = ref<any[]>([])
+const expenses = ref<any[]>([])
+const cashTransactions = ref<any[]>([])
 
 function unwrapResponse(response: any): any {
-  return response?.data?.data ?? response?.data ?? response;
+  return response?.data?.data ?? response?.data ?? response
 }
 
 function extractRows(response: any, keys: string[]): any[] {
-  const body = unwrapResponse(response);
+  const body = unwrapResponse(response)
 
-  if (Array.isArray(body)) return body;
+  if (Array.isArray(body)) return body
 
   for (const key of keys) {
-    if (Array.isArray(body?.[key])) return body[key];
+    if (Array.isArray(body?.[key])) return body[key]
   }
 
-  return [];
+  return []
 }
 
 function toNumber(value: unknown): number {
-  const result = Number(value ?? 0);
-  return Number.isFinite(result) ? result : 0;
+  const result = Number(value ?? 0)
+  return Number.isFinite(result) ? result : 0
 }
 
 function isCashIn(type: string): boolean {
-  return ["in", "income", "cash_in", "masuk"].includes(String(type).toLowerCase());
+  return ['in', 'income', 'cash_in', 'masuk'].includes(String(type).toLowerCase())
 }
 
 function isCashOut(type: string): boolean {
-  return ["out", "expense", "cash_out", "keluar"].includes(String(type).toLowerCase());
+  return ['out', 'expense', 'cash_out', 'keluar'].includes(String(type).toLowerCase())
 }
 
-const totalSupplierPayments = computed(() => supplierPayments.value.reduce((sum, row) => sum + toNumber(row.amount), 0));
+const totalSupplierPayments = computed(() => supplierPayments.value.reduce((sum, row) => sum + toNumber(row.amount), 0))
 
-const totalCustomerPayments = computed(() => customerPayments.value.reduce((sum, row) => sum + toNumber(row.amount), 0));
+const totalCustomerPayments = computed(() => customerPayments.value.reduce((sum, row) => sum + toNumber(row.amount), 0))
 
-const totalExpenses = computed(() => expenses.value.reduce((sum, row) => sum + toNumber(row.amount), 0));
+const totalExpenses = computed(() => expenses.value.reduce((sum, row) => sum + toNumber(row.amount), 0))
 
-const totalCashIn = computed(() => cashTransactions.value.filter((row) => isCashIn(row.transaction_type ?? row.type ?? row.direction)).reduce((sum, row) => sum + toNumber(row.amount), 0));
+const totalCashIn = computed(() =>
+  cashTransactions.value
+    .filter((row) => isCashIn(row.transaction_type ?? row.type ?? row.direction))
+    .reduce((sum, row) => sum + toNumber(row.amount), 0)
+)
 
-const totalCashOut = computed(() => cashTransactions.value.filter((row) => isCashOut(row.transaction_type ?? row.type ?? row.direction)).reduce((sum, row) => sum + toNumber(row.amount), 0));
+const totalCashOut = computed(() =>
+  cashTransactions.value
+    .filter((row) => isCashOut(row.transaction_type ?? row.type ?? row.direction))
+    .reduce((sum, row) => sum + toNumber(row.amount), 0)
+)
 
-const netCash = computed(() => totalCashIn.value - totalCashOut.value);
+const netCash = computed(() => totalCashIn.value - totalCashOut.value)
 
 const recentTransactions = computed<FinanceRow[]>(() => {
   const rows: FinanceRow[] = cashTransactions.value.map((row) => {
-    const type = row.transaction_type ?? row.type ?? row.direction ?? "";
+    const type = row.transaction_type ?? row.type ?? row.direction ?? ''
 
     return {
       id: toNumber(row.id),
       number: row.transaction_number ?? row.cash_transaction_number ?? `#${row.id}`,
-      date: row.transaction_date ?? "",
+      date: row.transaction_date ?? '',
       amount: toNumber(row.amount),
-      description: row.description ?? row.notes ?? row.reference_type ?? "Transaksi kas",
-      type: isCashIn(type) ? "in" : "out",
-      referenceType: row.reference_type ?? "",
-    };
-  });
+      description: row.description ?? row.notes ?? row.reference_type ?? 'Transaksi kas',
+      type: isCashIn(type) ? 'in' : 'out',
+      referenceType: row.reference_type ?? '',
+    }
+  })
 
-  return rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-});
-
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatDate(value: string): string {
-  if (!value) return "-";
-
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) return value;
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
+  return rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10)
+})
 
 function formatReference(value?: string): string {
-  if (!value) return "-";
+  if (!value) return '-'
 
   const labels: Record<string, string> = {
-    supplier_payment: "Pembayaran Supplier",
-    customer_payment: "Pembayaran Pelanggan",
-    expense: "Pengeluaran",
-  };
+    supplier_payment: 'Pembayaran Supplier',
+    customer_payment: 'Pembayaran Pelanggan',
+    expense: 'Pengeluaran',
+  }
 
-  return labels[value] ?? value;
+  return labels[value] ?? value
 }
 
 async function loadDashboard(): Promise<void> {
-  loading.value = true;
+  loading.value = true
 
-  const params: DateFilter = {};
+  const params: DateFilter = {}
 
-  if (filters.date_from) params.date_from = filters.date_from;
-  if (filters.date_to) params.date_to = filters.date_to;
+  if (filters.date_from) params.date_from = filters.date_from
+  if (filters.date_to) params.date_to = filters.date_to
 
   try {
-    const results = await Promise.allSettled([financeService.getSupplierPayments(params), financeService.getCustomerPayments(params), financeService.getExpenses(params), financeService.getCashTransactions(params)]);
+    const results = await Promise.allSettled([
+      financeService.getSupplierPayments(params),
+      financeService.getCustomerPayments(params),
+      financeService.getExpenses(params),
+      financeService.getCashTransactions(params),
+    ])
 
-    const errors: string[] = [];
+    const errors: string[] = []
 
-    if (results[0].status === "fulfilled") {
-      supplierPayments.value = extractRows(results[0].value, ["items", "payments"]);
+    if (results[0].status === 'fulfilled') {
+      supplierPayments.value = extractRows(results[0].value, ['items', 'payments'])
     } else {
-      supplierPayments.value = [];
-      errors.push("pembayaran supplier");
-      console.error(results[0].reason);
+      supplierPayments.value = []
+      errors.push('pembayaran supplier')
+      console.error(results[0].reason)
     }
 
-    if (results[1].status === "fulfilled") {
-      customerPayments.value = extractRows(results[1].value, ["items", "payments"]);
+    if (results[1].status === 'fulfilled') {
+      customerPayments.value = extractRows(results[1].value, ['items', 'payments'])
     } else {
-      customerPayments.value = [];
-      errors.push("pembayaran pelanggan");
-      console.error(results[1].reason);
+      customerPayments.value = []
+      errors.push('pembayaran pelanggan')
+      console.error(results[1].reason)
     }
 
-    if (results[2].status === "fulfilled") {
-      expenses.value = extractRows(results[2].value, ["items", "expenses"]);
+    if (results[2].status === 'fulfilled') {
+      expenses.value = extractRows(results[2].value, ['items', 'expenses'])
     } else {
-      expenses.value = [];
-      errors.push("pengeluaran");
-      console.error(results[2].reason);
+      expenses.value = []
+      errors.push('pengeluaran')
+      console.error(results[2].reason)
     }
 
-    if (results[3].status === "fulfilled") {
-      cashTransactions.value = extractRows(results[3].value, ["items", "transactions"]);
+    if (results[3].status === 'fulfilled') {
+      cashTransactions.value = extractRows(results[3].value, ['items', 'transactions'])
     } else {
-      cashTransactions.value = [];
-      errors.push("transaksi kas");
-      console.error(results[3].reason);
+      cashTransactions.value = []
+      errors.push('transaksi kas')
+      console.error(results[3].reason)
     }
 
     if (errors.length > 0) {
-      toast.warning(`Sebagian data Finance gagal dimuat: ${errors.join(", ")}.`);
+      toast.warning(`Sebagian data Finance gagal dimuat: ${errors.join(', ')}.`)
     }
   } catch (error) {
-    console.error("Gagal memuat Finance Dashboard:", error);
-    toast.error("Gagal memuat ringkasan Finance.");
+    console.error('Gagal memuat Finance Dashboard:', error)
+    toast.error('Gagal memuat ringkasan Finance.')
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 function resetFilters(): void {
-  filters.date_from = "";
-  filters.date_to = "";
-  loadDashboard();
+  filters.date_from = ''
+  filters.date_to = ''
+  loadDashboard()
 }
 
 onMounted(() => {
-  loadDashboard();
-});
+  loadDashboard()
+})
 </script>
 
 <template>
@@ -200,32 +193,60 @@ onMounted(() => {
         <p class="text-slate-500 mb-0">Ringkasan pembayaran, pengeluaran, dan arus kas apotek.</p>
       </div>
 
-      <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200" :disabled="loading" @click="loadDashboard">
+      <button
+        type="button"
+        class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+        :disabled="loading"
+        @click="loadDashboard"
+      >
         <i class="ti ti-refresh me-1"></i>
         Refresh
       </button>
     </div>
 
     <!-- Date filter -->
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm mb-4">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 mb-4">
       <div class="p-5">
         <div class="grid grid-cols-12 g-3 items-end">
           <div class="col-span-12 md:col-span-4">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Dari Tanggal</label>
-            <input v-model="filters.date_from" type="date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+            <input
+              v-model="filters.date_from"
+              type="date"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
           </div>
 
           <div class="col-span-12 md:col-span-4">
             <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Sampai Tanggal</label>
-            <input v-model="filters.date_to" type="date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" :min="filters.date_from || undefined" />
+            <input
+              v-model="filters.date_to"
+              type="date"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              :min="filters.date_from || undefined"
+            />
           </div>
 
           <div class="col-span-12 md:col-span-2">
-            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 w-full" :disabled="loading" @click="loadDashboard">Terapkan</button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700 w-full"
+              :disabled="loading"
+              @click="loadDashboard"
+            >
+              Terapkan
+            </button>
           </div>
 
           <div class="col-span-12 md:col-span-2">
-            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 w-full" :disabled="loading" @click="resetFilters">Reset</button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200 w-full"
+              :disabled="loading"
+              @click="resetFilters"
+            >
+              Reset
+            </button>
           </div>
         </div>
       </div>
@@ -236,7 +257,7 @@ onMounted(() => {
 
     <div class="grid grid-cols-12 g-3 mb-4">
       <div class="col-span-12 md:col-span-6 col-xl-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="flex justify-between items-center mb-3">
               <span class="text-slate-500">Pembayaran Supplier</span>
@@ -245,13 +266,13 @@ onMounted(() => {
             <h4 class="mb-2">
               {{ formatCurrency(totalSupplierPayments) }}
             </h4>
-            <small class="text-slate-500"> {{ supplierPayments.length }} transaksi </small>
+            <small class="text-slate-500">{{ supplierPayments.length }} transaksi</small>
           </div>
         </div>
       </div>
 
       <div class="col-span-12 md:col-span-6 col-xl-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="flex justify-between items-center mb-3">
               <span class="text-slate-500">Pembayaran Pelanggan</span>
@@ -260,13 +281,13 @@ onMounted(() => {
             <h4 class="mb-2">
               {{ formatCurrency(totalCustomerPayments) }}
             </h4>
-            <small class="text-slate-500"> {{ customerPayments.length }} transaksi </small>
+            <small class="text-slate-500">{{ customerPayments.length }} transaksi</small>
           </div>
         </div>
       </div>
 
       <div class="col-span-12 md:col-span-6 col-xl-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="flex justify-between items-center mb-3">
               <span class="text-slate-500">Pengeluaran Operasional</span>
@@ -275,7 +296,7 @@ onMounted(() => {
             <h4 class="mb-2">
               {{ formatCurrency(totalExpenses) }}
             </h4>
-            <small class="text-slate-500"> {{ expenses.length }} transaksi </small>
+            <small class="text-slate-500">{{ expenses.length }} transaksi</small>
           </div>
         </div>
       </div>
@@ -286,7 +307,7 @@ onMounted(() => {
 
     <div class="grid grid-cols-12 g-3 mb-4">
       <div class="col-span-12 md:col-span-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="text-slate-500 mb-2">Kas Masuk</div>
             <h4 class="text-emerald-600 mb-0">
@@ -297,7 +318,7 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="text-slate-500 mb-2">Kas Keluar</div>
             <h4 class="text-rose-600 mb-0">
@@ -308,7 +329,7 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
             <div class="text-slate-500 mb-2">Selisih Kas Periode</div>
             <h4 class="mb-0" :class="netCash >= 0 ? 'text-success' : 'text-danger'">
@@ -320,17 +341,19 @@ onMounted(() => {
     </div>
 
     <!-- Recent transactions -->
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="p-5">
         <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
           <div>
             <h5 class="mb-1">Transaksi Kas Terbaru</h5>
-            <small class="text-slate-500"> Maksimal 10 transaksi terbaru dari data yang dimuat. </small>
+            <small class="text-slate-500">Maksimal 10 transaksi terbaru dari data yang dimuat.</small>
           </div>
         </div>
 
         <div class="w-full overflow-x-auto">
-          <table class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle mb-0">
+          <table
+            class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 align-middle mb-0"
+          >
             <thead>
               <tr>
                 <th>Tanggal</th>
@@ -357,12 +380,15 @@ onMounted(() => {
                 <td>{{ formatReference(item.referenceType) }}</td>
                 <td>{{ item.description }}</td>
                 <td>
-                  <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium" :class="item.type === 'in' ? 'bg-light-success text-success' : 'bg-light-danger text-danger'">
-                    {{ item.type === "in" ? "Kas Masuk" : "Kas Keluar" }}
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
+                    :class="item.type === 'in' ? 'bg-light-success text-success' : 'bg-light-danger text-danger'"
+                  >
+                    {{ item.type === 'in' ? 'Kas Masuk' : 'Kas Keluar' }}
                   </span>
                 </td>
                 <td class="text-right font-semibold" :class="item.type === 'in' ? 'text-success' : 'text-danger'">
-                  {{ item.type === "in" ? "+" : "-" }}
+                  {{ item.type === 'in' ? '+' : '-' }}
                   {{ formatCurrency(item.amount) }}
                 </td>
               </tr>

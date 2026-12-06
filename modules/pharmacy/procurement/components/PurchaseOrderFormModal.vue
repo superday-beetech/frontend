@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { http as api } from '@/core/api/client'
+import { getApiErrorMessage } from '@/core/api/errors'
 
 import OptionSelect from '@/shared/components/ui/form/OptionSelect.vue'
 import CurrencyInput from '@/shared/components/ui/form/CurrencyInput.vue'
+import DiscountInput from '@/shared/components/ui/form/DiscountInput.vue'
 
 import { useDiscount, type DiscountMode } from '@/shared/composables/useDiscount'
 import type { OptionItem } from '@/shared/composables/useOption'
@@ -11,8 +13,12 @@ import type { OptionItem } from '@/shared/composables/useOption'
 import type { CreatePurchaseOrderPayload, PurchaseOrder, PurchaseOrderItem } from '../types/purchaseOrder'
 
 import { RefreshCw, Pencil, ShoppingCart, Trash2, AlertTriangle, Save, Package, Search } from 'lucide-vue-next'
-import DiscountInput from '@/shared/components/ui/form/DiscountInput.vue'
+import { useModal } from '@/shared/composables/useModal'
+import BaseButtonSpin from '@/shared/components/ui/form/BaseButtonSpin.vue'
+import { formatCurrency } from '@/modules/sales/utils/format'
 
+const modalStore = useModal()
+const isBusy = computed(() => modalStore.state.busy)
 // ==================================================
 // Interfaces
 // ==================================================
@@ -41,6 +47,7 @@ interface ProductUnitOption {
 }
 
 interface FormItem {
+  _key: string
   product_id: number | ''
   unit_id: number | ''
   quantity: number
@@ -91,29 +98,31 @@ const { calculateDiscount, isDiscountValid, calculateNet } = useDiscount()
 
 function toNumber(value: unknown): number {
   const number = Number(value)
-
   return Number.isFinite(number) ? number : 0
 }
 
 function getLocalDate(): string {
   const date = new Date()
-
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
-
   return `${year}-${month}-${day}`
 }
 
 function generateOrderNumber(): string {
   const date = getLocalDate().replaceAll('-', '')
   const suffix = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0')
-
   return `PO-${date}-${suffix}`
+}
+
+function createItemKey(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 function createEmptyItem(): FormItem {
   return {
+    _key: createItemKey(),
     product_id: '',
     unit_id: '',
     quantity: 1,
@@ -124,41 +133,25 @@ function createEmptyItem(): FormItem {
   }
 }
 
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(toNumber(value))
-}
-
 // ==================================================
 // Form State
 // ==================================================
 
 const isEdit = computed(() => Boolean(props.order))
-
 const numberMode = ref<NumberMode>(props.order ? 'manual' : 'auto')
 
 const form = reactive<PurchaseOrderFormState>({
   order_number: props.order?.order_number ?? generateOrderNumber(),
-
   supplier_id: props.order?.supplier_id ?? '',
-
   order_date: props.order?.order_date?.slice(0, 10) ?? getLocalDate(),
-
   expected_date: props.order?.expected_date?.slice(0, 10) ?? '',
-
   purchase_mode: props.order?.purchase_mode === 'pickup' ? 'pickup' : 'delivery',
-
   discount_amount: toNumber(props.order?.discount_amount),
-
   tax_amount: toNumber(props.order?.tax_amount),
-
   notes: props.order?.notes ?? '',
-
   items: props.order?.items?.length
     ? props.order.items.map((item: PurchaseOrderItem): FormItem => ({
+        _key: createItemKey(),
         product_id: Number(item.product_id),
         unit_id: Number(item.unit_id) || '',
         quantity: toNumber(item.quantity),
@@ -169,6 +162,14 @@ const form = reactive<PurchaseOrderFormState>({
       }))
     : [],
 })
+
+// Sinkronkan mode nomor jika props.order berubah (modal re-use)
+watch(
+  () => props.order,
+  (order) => {
+    numberMode.value = order ? 'manual' : 'auto'
+  }
+)
 
 // ==================================================
 // Supplier Selection
@@ -191,6 +192,7 @@ const productToAdd = ref<number | ''>('')
 const productUnits = ref<Record<number, ProductUnitOption[]>>({})
 const loadingProductUnits = ref<Record<number, boolean>>({})
 const productUnitErrors = ref<Record<number, string>>({})
+const unitPromises = new Map<number, Promise<ProductUnitOption[]>>()
 
 function extractList<T>(response: any): T[] {
   const data = response?.data?.data ?? response?.data ?? response
@@ -199,23 +201,38 @@ function extractList<T>(response: any): T[] {
   return []
 }
 
-async function loadPurchaseUnits(productId: number): Promise<ProductUnitOption[]> {
-  if (productUnits.value[productId]) return productUnits.value[productId]
-  if (loadingProductUnits.value[productId]) return []
+function loadPurchaseUnits(productId: number): Promise<ProductUnitOption[]> {
+  if (productUnits.value[productId]) return Promise.resolve(productUnits.value[productId])
+  const existing = unitPromises.get(productId)
+  if (existing) return existing
+
   loadingProductUnits.value[productId] = true
   delete productUnitErrors.value[productId]
-  try {
-    const response = await api.get(`/pharmacy/product-api/purchaseUnits/${productId}`)
-    const units = extractList<ProductUnitOption>(response).filter((unit) => Number(unit.is_active) === 1 && Number(unit.is_purchase_unit) === 1 && Number(unit.unit_id) > 0 && Number(unit.conversion_factor) > 0)
-    productUnits.value[productId] = units
-    if (units.length === 0) productUnitErrors.value[productId] = 'Produk belum memiliki satuan pembelian aktif.'
-    return units
-  } catch (error: any) {
-    productUnitErrors.value[productId] = error?.response?.data?.message || 'Gagal memuat satuan pembelian produk.'
-    return []
-  } finally {
-    loadingProductUnits.value[productId] = false
-  }
+
+  const promise = (async (): Promise<ProductUnitOption[]> => {
+    try {
+      const response = await api.get(`/master/product-api/purchaseUnits/${productId}`)
+      const units = extractList<ProductUnitOption>(response).filter(
+        (unit) =>
+          Number(unit.is_active) === 1 &&
+          Number(unit.is_purchase_unit) === 1 &&
+          Number(unit.unit_id) > 0 &&
+          Number(unit.conversion_factor) > 0
+      )
+      productUnits.value[productId] = units
+      if (units.length === 0) productUnitErrors.value[productId] = 'Produk belum memiliki satuan pembelian aktif.'
+      return units
+    } catch (error) {
+      productUnitErrors.value[productId] = getApiErrorMessage(error, 'Gagal memuat satuan pembelian produk.')
+      return []
+    } finally {
+      loadingProductUnits.value[productId] = false
+      unitPromises.delete(productId)
+    }
+  })()
+
+  unitPromises.set(productId, promise)
+  return promise
 }
 
 const selectedProductIds = computed<number[]>(() =>
@@ -251,13 +268,11 @@ async function addProduct(productIdValue: string | number | null): Promise<void>
 
 function removeItem(index: number): void {
   if (index < 0 || index >= form.items.length) return
-
   form.items.splice(index, 1)
 }
 
 function getProduct(productId: number | ''): ProductOption | undefined {
   if (productId === '') return undefined
-
   return props.products.find((product) => Number(product.id) === Number(productId))
 }
 
@@ -310,7 +325,6 @@ const invalidItemDiscount = computed(() =>
 
 const invalidOrderDiscount = computed(() => {
   const discount = toNumber(form.discount_amount)
-
   return discount < 0 || discount > subtotal.value
 })
 
@@ -318,7 +332,6 @@ const invalidTax = computed(() => toNumber(form.tax_amount) < 0)
 
 const duplicateProducts = computed(() => {
   const selected = selectedProductIds.value
-
   return selected.length !== new Set(selected).size
 })
 
@@ -330,16 +343,22 @@ const invalidItems = computed(
     form.items.some((item) => {
       const quantity = toNumber(item.quantity)
       const unitCost = toNumber(item.unit_cost)
+      const units = productUnits.value[Number(item.product_id)] ?? []
 
-      return item.product_id === '' || !Number.isInteger(Number(item.unit_id)) || Number(item.unit_id) <= 0 || quantity <= 0 || unitCost < 0
+      return (
+        item.product_id === '' ||
+        !Number.isInteger(Number(item.unit_id)) ||
+        Number(item.unit_id) <= 0 ||
+        !units.some((unit) => Number(unit.unit_id) === Number(item.unit_id)) ||
+        quantity <= 0 ||
+        unitCost < 0
+      )
     })
 )
 
 const total = computed(() => {
   const discount = Math.max(0, toNumber(form.discount_amount))
-
   const tax = Math.max(0, toNumber(form.tax_amount))
-
   return Math.max(0, subtotal.value - discount + tax)
 })
 
@@ -349,6 +368,8 @@ const total = computed(() => {
 
 const canSubmit = computed(
   () =>
+    !isBusy.value &&
+    Boolean(form.order_number.trim()) &&
     Boolean(form.order_number.trim()) &&
     Boolean(form.supplier_id) &&
     Boolean(form.order_date) &&
@@ -370,32 +391,19 @@ function submit(): void {
 
   const payload: CreatePurchaseOrderPayload = {
     order_number: form.order_number.trim(),
-
     supplier_id: Number(form.supplier_id),
-
     order_date: form.order_date,
-
     expected_date: form.expected_date || null,
-
     purchase_mode: form.purchase_mode,
-
     discount_amount: toNumber(form.discount_amount),
-
     tax_amount: toNumber(form.tax_amount),
-
     notes: form.notes.trim() || null,
-
     items: form.items.map((item) => ({
       product_id: Number(item.product_id),
-
       unit_id: Number(item.unit_id),
-
       quantity: toNumber(item.quantity),
-
       unit_cost: toNumber(item.unit_cost),
-
       discount_amount: getItemDiscount(item),
-
       notes: item.notes.trim() || null,
     })),
   }
@@ -403,12 +411,21 @@ function submit(): void {
   emit('select', payload)
 }
 
+function handleClose(): void {
+  if (isBusy.value) return
+  emit('close')
+}
+
 onMounted(async () => {
-  await Promise.all(form.items.map(async (item) => {
-    if (item.product_id === '') return
-    const units = await loadPurchaseUnits(Number(item.product_id))
-    if (!units.some((unit) => unit.unit_id === Number(item.unit_id))) item.unit_id = units[0]?.unit_id ?? ''
-  }))
+  await Promise.all(
+    form.items.map(async (item) => {
+      if (item.product_id === '') return
+      const units = await loadPurchaseUnits(Number(item.product_id))
+      if (!units.some((unit) => Number(unit.unit_id) === Number(item.unit_id))) {
+        item.unit_id = units[0]?.unit_id ?? ''
+      }
+    })
+  )
 })
 </script>
 
@@ -533,7 +550,10 @@ onMounted(async () => {
       <div class="mt-4 grid grid-cols-12 gap-4">
         <div class="col-span-12 md:col-span-6">
           <label class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Metode Pembelian</label>
-          <select v-model="form.purchase_mode" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+          <select
+            v-model="form.purchase_mode"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
             <option value="delivery">Diantar Supplier</option>
             <option value="pickup">Diambil Sendiri</option>
           </select>
@@ -578,6 +598,7 @@ onMounted(async () => {
             placeholder="Cari nama produk atau SKU..."
             search-placeholder="Ketik nama produk atau SKU..."
             empty-text="Produk tidak ditemukan atau sudah dipilih"
+            :disabled="isBusy"
             @update:model-value="addProduct"
           />
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Pilih produk untuk memasukkannya ke daftar Purchase Order.</p>
@@ -641,7 +662,7 @@ onMounted(async () => {
                 <!-- PRODUCT ROWS -->
                 <tr
                   v-for="(item, index) in form.items"
-                  :key="String(item.product_id)"
+                  :key="item._key"
                   class="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
                 >
                   <!-- PRODUK -->
@@ -661,31 +682,34 @@ onMounted(async () => {
                   <!-- QTY -->
                   <td class="px-3 py-3 align-top">
                     <div class="min-w-18">
-                      <ButtonSpin v-model="item.quantity" :min="0" :step="0.001" size="sm" />
+                      <BaseButtonSpin v-model="item.quantity" :min="0" :step="0.001" size="sm" />
                     </div>
                   </td>
 
                   <!-- PURCHASE UNIT -->
                   <td class="px-2 py-3 align-top">
-                    <select v-model.number="item.unit_id" class="w-full min-w-20 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" :disabled="loadingProductUnits[Number(item.product_id)] || !productUnits[Number(item.product_id)]?.length">
+                    <select
+                      v-model.number="item.unit_id"
+                      class="w-full min-w-20 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      :disabled="loadingProductUnits[Number(item.product_id)] || !productUnits[Number(item.product_id)]?.length"
+                    >
                       <option :value="''" disabled>{{ loadingProductUnits[Number(item.product_id)] ? 'Memuat...' : 'Pilih' }}</option>
-                      <option v-for="unit in productUnits[Number(item.product_id)] || []" :key="unit.unit_id" :value="unit.unit_id">{{ unit.abbreviation || unit.unit_name }}</option>
+                      <option v-for="unit in productUnits[Number(item.product_id)] || []" :key="unit.unit_id" :value="unit.unit_id">
+                        {{ unit.abbreviation || unit.unit_name }}
+                      </option>
                     </select>
-                    <p v-if="productUnitErrors[Number(item.product_id)]" class="mt-1 text-[10px] text-rose-600">{{ productUnitErrors[Number(item.product_id)] }}</p>
+                    <p v-if="productUnitErrors[Number(item.product_id)]" class="mt-1 text-[10px] text-rose-600">
+                      {{ productUnitErrors[Number(item.product_id)] }}
+                    </p>
                   </td>
 
                   <td class="min-w-0 px-2 py-3 align-top">
-                    <!-- Paksa CurrencyInput agar mengecil maksimal di kolom ini -->
-                    <div class="w-full max-w-16 ml-auto">
-                      <CurrencyInput v-model="item.unit_cost" :min="0" size="sm" placeholder="0" />
-                    </div>
+                    <CurrencyInput v-model="item.unit_cost" :min="0" size="sm" placeholder="0" />
                   </td>
 
                   <!-- DISKON -->
                   <td class="min-w-0 px-2 py-3 align-top">
-                    <div class="w-full max-w-25 ml-auto">
-                      <DiscountInput v-model="item.discount_amount" v-model:mode="item.discount_mode" />
-                    </div>
+                    <DiscountInput v-model="item.discount_amount" v-model:mode="item.discount_mode" />
                   </td>
 
                   <!-- SUBTOTAL -->
@@ -699,8 +723,10 @@ onMounted(async () => {
                   <td class="px-1 py-3 text-center align-top">
                     <button
                       type="button"
-                      class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
                       title="Hapus produk"
+                      aria-label="Hapus produk"
+                      :disabled="isBusy"
                       @click="removeItem(index)"
                     >
                       <Trash2 class="h-4 w-4" />
@@ -807,15 +833,16 @@ onMounted(async () => {
     </section>
 
     <!-- ============================================ -->
-    <!-- ACTIONS (sticky)                             -->
+    <!-- ACTIONS                              -->
     <!-- ============================================ -->
     <div
-      class="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-slate-200 bg-white/95 px-5 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
+      class="relative bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-slate-200 bg-white/95 px-5 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
     >
       <button
         type="button"
-        class="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-        @click="emit('close')"
+        class="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        :disabled="isBusy"
+        @click="handleClose"
       >
         Batal
       </button>

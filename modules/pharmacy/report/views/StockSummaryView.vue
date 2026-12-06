@@ -1,55 +1,35 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import reportService from "../services/reportService";
-import type { StockSummaryFilter, StockSummaryItem, StockSummaryReport } from "../services/reportService";
+import { computed, onMounted, ref } from 'vue'
+import reportService from '../services/reportService'
+import type { StockSummaryFilter, StockSummaryItem, StockSummaryReport } from '../services/reportService'
+import { formatDate, formatNumber } from '@/core/utils/formatter'
+import { formatCurrency } from '@/modules/sales/utils/format'
 
-const loading = ref(false);
-const exporting = ref(false);
-const errorMessage = ref("");
+const loading = ref(false)
+const exporting = ref(false)
+const errorMessage = ref('')
 
-const items = ref<StockSummaryItem[]>([]);
-const report = ref<StockSummaryReport | null>(null);
+const items = ref<StockSummaryItem[]>([])
+const report = ref<StockSummaryReport | null>(null)
 
-const keyword = ref("");
-const dateFrom = ref("");
-const dateTo = ref("");
-const page = ref(1);
-const perPage = ref(20);
+const keyword = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
+const page = ref(1)
+const perPage = ref(20)
 
-const pagination = computed(() => report.value?.pagination);
-const summary = computed(() => report.value?.summary);
-
-const formatNumber = (value: number | string | null | undefined) =>
-  Number(value || 0).toLocaleString("id-ID", {
-    maximumFractionDigits: 3,
-  });
-
-const formatCurrency = (value: number | string | null | undefined) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
-
-const formatDate = (value: string) => {
-  if (!value) return "-";
-
-  return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
+const pagination = computed(() => report.value?.pagination)
+const summary = computed(() => report.value?.summary)
 
 function getToday(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
+  const now = new Date()
+  const offset = now.getTimezoneOffset()
 
-  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
+  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10)
 }
 
 function getMonthStart(): string {
-  return `${getToday().slice(0, 7)}-01`;
+  return `${getToday().slice(0, 7)}-01`
 }
 
 function getFilters(): StockSummaryFilter {
@@ -59,7 +39,7 @@ function getFilters(): StockSummaryFilter {
     date_to: dateTo.value,
     page: page.value,
     per_page: perPage.value,
-  };
+  }
 }
 
 function getExportFilters(): StockSummaryFilter {
@@ -67,113 +47,113 @@ function getExportFilters(): StockSummaryFilter {
     keyword: keyword.value.trim() || undefined,
     date_from: dateFrom.value,
     date_to: dateTo.value,
-  };
+  }
 }
 
 function validatePeriod(): boolean {
   if (!dateFrom.value || !dateTo.value) {
-    errorMessage.value = "Tanggal mulai dan tanggal akhir wajib diisi.";
-    return false;
+    errorMessage.value = 'Tanggal mulai dan tanggal akhir wajib diisi.'
+    return false
   }
 
   if (dateFrom.value > dateTo.value) {
-    errorMessage.value = "Tanggal mulai tidak boleh melebihi tanggal akhir.";
-    return false;
+    errorMessage.value = 'Tanggal mulai tidak boleh melebihi tanggal akhir.'
+    return false
   }
 
-  return true;
+  return true
 }
 
 async function loadData() {
-  if (!validatePeriod()) return;
+  if (!validatePeriod()) return
 
-  loading.value = true;
-  errorMessage.value = "";
+  loading.value = true
+  errorMessage.value = ''
 
   try {
-    const result = await reportService.getStockSummary(getFilters());
+    const result = await reportService.getStockSummary(getFilters())
 
-    report.value = result;
-    items.value = result.items || [];
+    report.value = result
+    items.value = result.items || []
   } catch (error: any) {
-    errorMessage.value = error?.response?.data?.message || error?.message || "Gagal memuat laporan ringkasan stok.";
+    errorMessage.value = error?.response?.data?.message || error?.message || 'Gagal memuat laporan ringkasan stok.'
 
-    items.value = [];
-    report.value = null;
+    items.value = []
+    report.value = null
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 function search() {
-  page.value = 1;
-  loadData();
+  page.value = 1
+  loadData()
 }
 
 function resetFilter() {
-  keyword.value = "";
-  dateFrom.value = getMonthStart();
-  dateTo.value = getToday();
-  page.value = 1;
+  keyword.value = ''
+  dateFrom.value = getMonthStart()
+  dateTo.value = getToday()
+  page.value = 1
 
-  loadData();
+  loadData()
 }
 
 function changePage(nextPage: number) {
   if (!pagination.value || nextPage < 1 || nextPage > pagination.value.total_pages) {
-    return;
+    return
   }
 
-  page.value = nextPage;
-  loadData();
+  page.value = nextPage
+  loadData()
 }
 
 function changePerPage() {
-  page.value = 1;
-  loadData();
+  page.value = 1
+  loadData()
 }
 
 /**
  * Mengunduh Blob dari backend.
  */
 function saveBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
 
-  link.href = url;
-  link.download = fileName;
+  link.href = url
+  link.download = fileName
 
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
 
   window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
+    URL.revokeObjectURL(url)
+  }, 1000)
 }
 
 function getFilename(extension: string): string {
-  return `stock-summary-${dateFrom.value}-${dateTo.value}.${extension}`;
+  return `stock-summary-${dateFrom.value}-${dateTo.value}.${extension}`
 }
 
 /**
  * Ekspor CSV melalui backend.
  */
 async function exportCsv() {
-  if (loading.value || exporting.value) return;
-  if (!validatePeriod()) return;
+  if (loading.value || exporting.value) return
+  if (!validatePeriod()) return
 
-  exporting.value = true;
-  errorMessage.value = "";
+  exporting.value = true
+  errorMessage.value = ''
 
   try {
-    const blob = await reportService.downloadStockSummaryCsv(getExportFilters());
+    const blob = await reportService.downloadStockSummaryCsv(getExportFilters())
 
-    saveBlob(blob, getFilename("csv"));
+    saveBlob(blob, getFilename('csv'))
   } catch (error: any) {
-    errorMessage.value = error?.response?.data?.message || error?.message || "Gagal mengekspor CSV.";
+    errorMessage.value = error?.response?.data?.message || error?.message || 'Gagal mengekspor CSV.'
   } finally {
-    exporting.value = false;
+    exporting.value = false
   }
 }
 
@@ -181,20 +161,20 @@ async function exportCsv() {
  * Ekspor Excel melalui backend.
  */
 async function exportExcel() {
-  if (loading.value || exporting.value) return;
-  if (!validatePeriod()) return;
+  if (loading.value || exporting.value) return
+  if (!validatePeriod()) return
 
-  exporting.value = true;
-  errorMessage.value = "";
+  exporting.value = true
+  errorMessage.value = ''
 
   try {
-    const blob = await reportService.downloadStockSummaryExcel(getExportFilters());
+    const blob = await reportService.downloadStockSummaryExcel(getExportFilters())
 
-    saveBlob(blob, getFilename("xlsx"));
+    saveBlob(blob, getFilename('xlsx'))
   } catch (error: any) {
-    errorMessage.value = error?.response?.data?.message || error?.message || "Gagal mengekspor Excel.";
+    errorMessage.value = error?.response?.data?.message || error?.message || 'Gagal mengekspor Excel.'
   } finally {
-    exporting.value = false;
+    exporting.value = false
   }
 }
 
@@ -203,18 +183,18 @@ async function exportExcel() {
  * PDF dapat dicetak melalui PDF viewer browser.
  */
 async function printReport() {
-  if (loading.value || exporting.value) return;
-  if (!validatePeriod()) return;
+  if (loading.value || exporting.value) return
+  if (!validatePeriod()) return
 
-  const printWindow = window.open("", "_blank");
+  const printWindow = window.open('', '_blank')
 
   if (!printWindow) {
-    errorMessage.value = "Jendela PDF diblokir browser. Izinkan pop-up untuk membuka laporan.";
-    return;
+    errorMessage.value = 'Jendela PDF diblokir browser. Izinkan pop-up untuk membuka laporan.'
+    return
   }
 
-  exporting.value = true;
-  errorMessage.value = "";
+  exporting.value = true
+  errorMessage.value = ''
 
   try {
     printWindow.document.write(`
@@ -228,30 +208,30 @@ async function printReport() {
                 Menyiapkan laporan PDF...
             </body>
             </html>
-        `);
+        `)
 
-    printWindow.document.close();
+    printWindow.document.close()
 
-    const blob = await reportService.downloadStockSummaryPdf(getExportFilters());
+    const blob = await reportService.downloadStockSummaryPdf(getExportFilters())
 
-    const pdfUrl = URL.createObjectURL(blob);
+    const pdfUrl = URL.createObjectURL(blob)
 
-    printWindow.location.href = pdfUrl;
+    printWindow.location.href = pdfUrl
   } catch (error: any) {
-    printWindow.close();
+    printWindow.close()
 
-    errorMessage.value = error?.response?.data?.message || error?.message || "Gagal menyiapkan PDF.";
+    errorMessage.value = error?.response?.data?.message || error?.message || 'Gagal menyiapkan PDF.'
   } finally {
-    exporting.value = false;
+    exporting.value = false
   }
 }
 
 onMounted(() => {
-  dateFrom.value = getMonthStart();
-  dateTo.value = getToday();
+  dateFrom.value = getMonthStart()
+  dateTo.value = getToday()
 
-  loadData();
-});
+  loadData()
+})
 </script>
 
 <template>
@@ -264,17 +244,29 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50" :disabled="loading || exporting" @click="printReport">
+        <button
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+          :disabled="loading || exporting"
+          @click="printReport"
+        >
           <i class="ti ti-printer me-1"></i>
           Cetak / PDF
         </button>
 
-        <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-outline-success" :disabled="loading || exporting" @click="exportCsv">
+        <button
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-outline-success"
+          :disabled="loading || exporting"
+          @click="exportCsv"
+        >
           <i class="ti ti-file-type-csv me-1"></i>
           CSV
         </button>
 
-        <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-outline-success" :disabled="loading || exporting" @click="exportExcel">
+        <button
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 btn-outline-success"
+          :disabled="loading || exporting"
+          @click="exportExcel"
+        >
           <i class="ti ti-file-spreadsheet me-1"></i>
           Excel
         </button>
@@ -282,7 +274,11 @@ onMounted(() => {
     </div>
 
     <!-- Error -->
-    <div v-if="errorMessage" class="rounded-lg border px-4 py-3 text-sm border-rose-200 bg-rose-50 text-rose-800 alert-dismissible" role="alert">
+    <div
+      v-if="errorMessage"
+      class="rounded-lg border px-4 py-3 text-sm border-rose-200 bg-rose-50 text-rose-800 alert-dismissible"
+      role="alert"
+    >
       {{ errorMessage }}
 
       <button type="button" class="btn-close" aria-label="Close" @click="errorMessage = ''"></button>
@@ -290,9 +286,9 @@ onMounted(() => {
     <!-- Summary -->
     <div v-if="summary" class="grid grid-cols-12 g-3 mb-4">
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
-            <small class="text-slate-500"> Jumlah Produk </small>
+            <small class="text-slate-500">Jumlah Produk</small>
 
             <h4 class="mb-0">
               {{ formatNumber(summary.product_count) }}
@@ -302,9 +298,9 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
-            <small class="text-slate-500"> Saldo Awal </small>
+            <small class="text-slate-500">Saldo Awal</small>
 
             <h4 class="mb-0">
               {{ formatNumber(summary.opening_stock) }}
@@ -314,9 +310,11 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div
+          class="overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 h-full"
+        >
           <div class="p-5">
-            <small class="text-slate-500"> Stok Masuk </small>
+            <small class="text-slate-500">Stok Masuk</small>
 
             <h4 class="mb-0 text-emerald-600">
               {{ formatNumber(summary.total_in) }}
@@ -326,9 +324,9 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
-            <small class="text-slate-500"> Stok Keluar </small>
+            <small class="text-slate-500">Stok Keluar</small>
 
             <h4 class="mb-0 text-rose-600">
               {{ formatNumber(summary.total_out) }}
@@ -338,9 +336,9 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
-            <small class="text-slate-500"> Saldo Akhir </small>
+            <small class="text-slate-500">Saldo Akhir</small>
 
             <h4 class="mb-0">
               {{ formatNumber(summary.closing_stock) }}
@@ -350,9 +348,9 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-4 col-xl-2">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm h-full">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 h-full">
           <div class="p-5">
-            <small class="text-slate-500"> Nilai Persediaan </small>
+            <small class="text-slate-500">Nilai Persediaan</small>
 
             <h5 class="mb-0">
               {{ formatCurrency(summary.stock_value) }}
@@ -365,9 +363,9 @@ onMounted(() => {
     <!-- Expiry Summary -->
     <div v-if="summary" class="grid grid-cols-12 g-3 mb-4">
       <div class="col-span-12 md:col-span-6">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div class="p-5">
-            <small class="text-slate-500"> Batch Kedaluwarsa </small>
+            <small class="text-slate-500">Batch Kedaluwarsa</small>
 
             <h5 class="mb-0 text-rose-600">
               {{ formatNumber(summary.expired_batch_count) }}
@@ -377,9 +375,9 @@ onMounted(() => {
       </div>
 
       <div class="col-span-12 md:col-span-6">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div class="p-5">
-            <small class="text-slate-500"> Batch Kedaluwarsa dalam 30 Hari </small>
+            <small class="text-slate-500">Batch Kedaluwarsa dalam 30 Hari</small>
 
             <h5 class="mb-0 text-warning">
               {{ formatNumber(summary.expiring_batch_count) }}
@@ -389,34 +387,60 @@ onMounted(() => {
       </div>
     </div>
     <!-- Filters -->
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm mb-4">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 shadow-sm mb-4">
       <div class="p-5">
         <form class="grid grid-cols-12 g-3 items-end" @submit.prevent="search">
           <div class="col-span-12 md:col-span-3">
-            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"> Tanggal Mulai </label>
+            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Tanggal Mulai</label>
 
-            <input v-model="dateFrom" type="date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" required />
+            <input
+              v-model="dateFrom"
+              type="date"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              required
+            />
           </div>
 
           <div class="col-span-12 md:col-span-3">
-            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"> Tanggal Akhir </label>
+            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Tanggal Akhir</label>
 
-            <input v-model="dateTo" type="date" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" required />
+            <input
+              v-model="dateTo"
+              type="date"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              required
+            />
           </div>
 
           <div class="col-span-12 md:col-span-4">
-            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"> Cari Produk </label>
+            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Cari Produk</label>
 
-            <input v-model="keyword" type="search" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" placeholder="Nama, SKU, atau barcode..." />
+            <input
+              v-model="keyword"
+              type="search"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="Nama, SKU, atau barcode..."
+            />
           </div>
 
           <div class="col-span-12 md:col-span-2 flex gap-2">
-            <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700" :disabled="loading || exporting">
+            <button
+              type="submit"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-primary-600 text-white hover:bg-primary-700"
+              :disabled="loading || exporting"
+            >
               <i class="ti ti-search me-1"></i>
               Terapkan
             </button>
 
-            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200" :disabled="loading || exporting" @click="resetFilter">Reset</button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 bg-slate-100 text-slate-700 hover:bg-slate-200"
+              :disabled="loading || exporting"
+              @click="resetFilter"
+            >
+              Reset
+            </button>
           </div>
         </form>
 
@@ -430,7 +454,9 @@ onMounted(() => {
           </strong>
 
           <span v-if="exporting" class="ms-2 text-primary-600">
-            <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-1"></span>
+            <span
+              class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-1"
+            ></span>
             Menyiapkan file ekspor...
           </span>
         </div>
@@ -438,12 +464,18 @@ onMounted(() => {
     </div>
 
     <!-- Stock Table -->
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 border-0 shadow-sm">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="p-5">
         <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
           <h5 class="mb-0">Detail Stok per Produk</h5>
 
-          <select v-model.number="perPage" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 form-select-sm" style="width: 100px" :disabled="loading || exporting" @change="changePerPage">
+          <select
+            v-model.number="perPage"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 form-select-sm"
+            style="width: 100px"
+            :disabled="loading || exporting"
+            @change="changePerPage"
+          >
             <option :value="10">10</option>
             <option :value="20">20</option>
             <option :value="50">50</option>
@@ -452,7 +484,9 @@ onMounted(() => {
         </div>
 
         <div class="w-full overflow-x-auto">
-          <table class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 table-bordered border-3 align-middle">
+          <table
+            class="w-full border-collapse text-sm [&_tbody_tr:hover]:bg-slate-50 dark:[&_tbody_tr:hover]:bg-slate-800/50 table-bordered border-3 align-middle"
+          >
             <thead class="">
               <tr>
                 <th>No.</th>
@@ -471,7 +505,9 @@ onMounted(() => {
             <tbody v-if="loading">
               <tr>
                 <td colspan="10" class="text-center py-4">
-                  <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"></span>
+                  <span
+                    class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent spinner-border-sm me-2"
+                  ></span>
 
                   Memuat laporan...
                 </td>
@@ -495,7 +531,7 @@ onMounted(() => {
                 </td>
 
                 <td>
-                  {{ item.category_name || "-" }}
+                  {{ item.category_name || '-' }}
                 </td>
 
                 <td class="text-right">
@@ -512,7 +548,7 @@ onMounted(() => {
 
                 <td class="text-right font-semibold">
                   {{ formatNumber(item.closing_stock) }}
-                  {{ item.unit_abbreviation || "" }}
+                  {{ item.unit_abbreviation || '' }}
                 </td>
 
                 <td class="text-right">
@@ -524,11 +560,14 @@ onMounted(() => {
                 </td>
 
                 <td class="text-center">
-                  <span v-if="Number(item.expired_batch_count) > 0" class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-rose-100 text-rose-700">
+                  <span
+                    v-if="Number(item.expired_batch_count) > 0"
+                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-rose-100 text-rose-700"
+                  >
                     {{ item.expired_batch_count }}
                   </span>
 
-                  <span v-else class="text-slate-500"> 0 </span>
+                  <span v-else class="text-slate-500">0</span>
                 </td>
               </tr>
             </tbody>
@@ -543,10 +582,16 @@ onMounted(() => {
 
         <!-- Pagination -->
         <div class="flex flex-wrap justify-between items-center mt-3 gap-2">
-          <small class="text-slate-500"> Menampilkan {{ items.length }} dari {{ pagination?.total || 0 }} produk </small>
+          <small class="text-slate-500">Menampilkan {{ items.length }} dari {{ pagination?.total || 0 }} produk</small>
 
           <div class="flex items-center gap-2">
-            <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs border border-slate-300 text-slate-700 hover:bg-slate-50" :disabled="loading || exporting || page <= 1" @click="changePage(page - 1)">Sebelumnya</button>
+            <button
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+              :disabled="loading || exporting || page <= 1"
+              @click="changePage(page - 1)"
+            >
+              Sebelumnya
+            </button>
 
             <span class="small">
               {{ pagination?.page || 1 }}
@@ -554,7 +599,13 @@ onMounted(() => {
               {{ pagination?.total_pages || 1 }}
             </span>
 
-            <button class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 px-2.5 py-1.5 text-xs border border-slate-300 text-slate-700 hover:bg-slate-50" :disabled="loading || exporting || page >= (pagination?.total_pages || 1)" @click="changePage(page + 1)">Berikutnya</button>
+            <button
+              class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 border border-slate-300 text-slate-700 hover:bg-slate-50"
+              :disabled="loading || exporting || page >= (pagination?.total_pages || 1)"
+              @click="changePage(page + 1)"
+            >
+              Berikutnya
+            </button>
           </div>
         </div>
 
