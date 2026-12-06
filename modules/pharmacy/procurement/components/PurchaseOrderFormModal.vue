@@ -590,17 +590,12 @@ onMounted(async () => {
             <table class="w-full table-fixed border-collapse text-xs">
               <colgroup>
                 <col class="w-[20%]" />
-                <!-- Produk dikurangi -->
+                <col class="w-[10%]" />
+                <col class="w-[12%]" />
+                <col class="w-[18%]" />
                 <col class="w-[15%]" />
-                <!-- Qty -->
-                <col class="w-[22%]" />
-                <!-- Harga -->
                 <col class="w-[18%]" />
-                <!-- Diskon -->
-                <col class="w-[18%]" />
-                <!-- Subtotal -->
                 <col class="w-[7%]" />
-                <!-- Aksi -->
               </colgroup>
 
               <thead class="bg-slate-50 dark:bg-slate-800/50">
@@ -666,7 +661,7 @@ onMounted(async () => {
                   <!-- QTY -->
                   <td class="px-3 py-3 align-top">
                     <div class="min-w-18">
-                      <ButtonSpin v-model="item.quantity" :min="0" :step="1" size="sm" />
+                      <ButtonSpin v-model="item.quantity" :min="0" :step="0.001" size="sm" />
                     </div>
                   </td>
 
