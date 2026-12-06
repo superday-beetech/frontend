@@ -163,7 +163,7 @@ function parseJsonValue(value: unknown): Record<string, unknown> | null {
   }
 }
 
-const BASE_URL = '/pharmacy/product-api'
+const BASE_URL = '/master/product-api'
 
 const productService = {
   getAll(params?: ProductListParams) {
@@ -186,11 +186,11 @@ const productService = {
   },
 
   update(id: number, payload: Partial<ProductPayload>) {
-    return api.put<ApiResponse<Product>>(`${BASE_URL}/update/${id}`, payload)
+    return api.put<ApiResponse<Product>>(`${BASE_URL}/${id}`, payload)
   },
 
   delete(id: number) {
-    return api.delete<ApiResponse<{ id: number }>>(`${BASE_URL}/delete/${id}`)
+    return api.delete<ApiResponse<{ id: number }>>(`${BASE_URL}/${id}`)
   },
 
   async getAttributes(productId: number) {
