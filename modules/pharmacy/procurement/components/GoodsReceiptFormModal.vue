@@ -66,7 +66,7 @@ async function loadPurchaseOrders() {
     const result = response.data
 
     purchaseOrders.value = (result?.items ?? [])
-      .filter((order: PurchaseOrder) => ['draft', 'approved', 'ordered', 'partial'].includes(order.status))
+      .filter((order: PurchaseOrder) => ['approved', 'ordered', 'partial'].includes(order.status))
       .map((order: PurchaseOrder) => ({
         id: order.id,
         order_number: order.order_number,
