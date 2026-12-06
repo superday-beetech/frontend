@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { http as api } from '@/core/api/client'
 
 import OptionSelect from '@/shared/components/ui/form/OptionSelect.vue'
 import CurrencyInput from '@/shared/components/ui/form/CurrencyInput.vue'
@@ -30,8 +31,18 @@ interface ProductOption {
   selling_price?: number | string
 }
 
+interface ProductUnitOption {
+  unit_id: number
+  unit_name: string
+  abbreviation?: string
+  conversion_factor: number | string
+  is_purchase_unit: number | string | boolean
+  is_active: number | string | boolean
+}
+
 interface FormItem {
   product_id: number | ''
+  unit_id: number | ''
   quantity: number
   unit_cost: number
   discount_amount: number
@@ -46,6 +57,7 @@ interface PurchaseOrderFormState {
   supplier_id: number | ''
   order_date: string
   expected_date: string
+  purchase_mode: 'delivery' | 'pickup'
   discount_amount: number
   tax_amount: number
   notes: string
@@ -103,6 +115,7 @@ function generateOrderNumber(): string {
 function createEmptyItem(): FormItem {
   return {
     product_id: '',
+    unit_id: '',
     quantity: 1,
     unit_cost: 0,
     discount_amount: 0,
@@ -136,6 +149,8 @@ const form = reactive<PurchaseOrderFormState>({
 
   expected_date: props.order?.expected_date?.slice(0, 10) ?? '',
 
+  purchase_mode: props.order?.purchase_mode === 'pickup' ? 'pickup' : 'delivery',
+
   discount_amount: toNumber(props.order?.discount_amount),
 
   tax_amount: toNumber(props.order?.tax_amount),
@@ -145,6 +160,7 @@ const form = reactive<PurchaseOrderFormState>({
   items: props.order?.items?.length
     ? props.order.items.map((item: PurchaseOrderItem): FormItem => ({
         product_id: Number(item.product_id),
+        unit_id: Number(item.unit_id) || '',
         quantity: toNumber(item.quantity),
         unit_cost: toNumber(item.unit_cost),
         discount_amount: toNumber(item.discount_amount),
@@ -172,6 +188,35 @@ const supplierOptions = computed<OptionItem[]>(() =>
 // ==================================================
 
 const productToAdd = ref<number | ''>('')
+const productUnits = ref<Record<number, ProductUnitOption[]>>({})
+const loadingProductUnits = ref<Record<number, boolean>>({})
+const productUnitErrors = ref<Record<number, string>>({})
+
+function extractList<T>(response: any): T[] {
+  const data = response?.data?.data ?? response?.data ?? response
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.items)) return data.items
+  return []
+}
+
+async function loadPurchaseUnits(productId: number): Promise<ProductUnitOption[]> {
+  if (productUnits.value[productId]) return productUnits.value[productId]
+  if (loadingProductUnits.value[productId]) return []
+  loadingProductUnits.value[productId] = true
+  delete productUnitErrors.value[productId]
+  try {
+    const response = await api.get(`/pharmacy/product-api/purchaseUnits/${productId}`)
+    const units = extractList<ProductUnitOption>(response).filter((unit) => Number(unit.is_active) === 1 && Number(unit.is_purchase_unit) === 1 && Number(unit.unit_id) > 0 && Number(unit.conversion_factor) > 0)
+    productUnits.value[productId] = units
+    if (units.length === 0) productUnitErrors.value[productId] = 'Produk belum memiliki satuan pembelian aktif.'
+    return units
+  } catch (error: any) {
+    productUnitErrors.value[productId] = error?.response?.data?.message || 'Gagal memuat satuan pembelian produk.'
+    return []
+  } finally {
+    loadingProductUnits.value[productId] = false
+  }
+}
 
 const selectedProductIds = computed<number[]>(() =>
   form.items.filter((item) => item.product_id !== '').map((item) => Number(item.product_id))
@@ -188,35 +233,20 @@ const availableProducts = computed<OptionItem[]>(() =>
     }))
 )
 
-function addProduct(productIdValue: string | number | null): void {
-  if (productIdValue === '') return
-
+async function addProduct(productIdValue: string | number | null): Promise<void> {
+  if (productIdValue === '' || productIdValue === null) return
   const productId = Number(productIdValue)
-
-  if (!Number.isInteger(productId) || productId <= 0) {
-    productToAdd.value = ''
-    return
-  }
-
+  productToAdd.value = ''
+  if (!Number.isInteger(productId) || productId <= 0) return
   const product = props.products.find((item) => Number(item.id) === productId)
-
-  if (!product) {
-    productToAdd.value = ''
-    return
-  }
-
-  if (selectedProductIds.value.includes(productId)) {
-    productToAdd.value = ''
-    return
-  }
-
+  if (!product || selectedProductIds.value.includes(productId)) return
+  const units = await loadPurchaseUnits(productId)
   form.items.push({
     ...createEmptyItem(),
     product_id: productId,
+    unit_id: units[0]?.unit_id ?? '',
     unit_cost: toNumber(product.purchase_price),
   })
-
-  productToAdd.value = ''
 }
 
 function removeItem(index: number): void {
@@ -301,7 +331,7 @@ const invalidItems = computed(
       const quantity = toNumber(item.quantity)
       const unitCost = toNumber(item.unit_cost)
 
-      return item.product_id === '' || quantity <= 0 || unitCost < 0
+      return item.product_id === '' || !Number.isInteger(Number(item.unit_id)) || Number(item.unit_id) <= 0 || quantity <= 0 || unitCost < 0
     })
 )
 
@@ -347,6 +377,8 @@ function submit(): void {
 
     expected_date: form.expected_date || null,
 
+    purchase_mode: form.purchase_mode,
+
     discount_amount: toNumber(form.discount_amount),
 
     tax_amount: toNumber(form.tax_amount),
@@ -355,6 +387,8 @@ function submit(): void {
 
     items: form.items.map((item) => ({
       product_id: Number(item.product_id),
+
+      unit_id: Number(item.unit_id),
 
       quantity: toNumber(item.quantity),
 
@@ -368,6 +402,14 @@ function submit(): void {
 
   emit('select', payload)
 }
+
+onMounted(async () => {
+  await Promise.all(form.items.map(async (item) => {
+    if (item.product_id === '') return
+    const units = await loadPurchaseUnits(Number(item.product_id))
+    if (!units.some((unit) => unit.unit_id === Number(item.unit_id))) item.unit_id = units[0]?.unit_id ?? ''
+  }))
+})
 </script>
 
 <template>
@@ -488,6 +530,15 @@ function submit(): void {
           </p>
         </div>
       </div>
+      <div class="mt-4 grid grid-cols-12 gap-4">
+        <div class="col-span-12 md:col-span-6">
+          <label class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Metode Pembelian</label>
+          <select v-model="form.purchase_mode" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <option value="delivery">Diantar Supplier</option>
+            <option value="pickup">Diambil Sendiri</option>
+          </select>
+        </div>
+      </div>
     </section>
 
     <!-- ============================================ -->
@@ -539,17 +590,12 @@ function submit(): void {
             <table class="w-full table-fixed border-collapse text-xs">
               <colgroup>
                 <col class="w-[20%]" />
-                <!-- Produk dikurangi -->
+                <col class="w-[10%]" />
+                <col class="w-[12%]" />
+                <col class="w-[18%]" />
                 <col class="w-[15%]" />
-                <!-- Qty -->
-                <col class="w-[22%]" />
-                <!-- Harga -->
                 <col class="w-[18%]" />
-                <!-- Diskon -->
-                <col class="w-[18%]" />
-                <!-- Subtotal -->
                 <col class="w-[7%]" />
-                <!-- Aksi -->
               </colgroup>
 
               <thead class="bg-slate-50 dark:bg-slate-800/50">
@@ -559,6 +605,9 @@ function submit(): void {
                   </th>
                   <th class="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Qty
+                  </th>
+                  <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Satuan
                   </th>
                   <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Harga Satuan
@@ -576,7 +625,7 @@ function submit(): void {
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                 <!-- EMPTY STATE -->
                 <tr v-if="form.items.length === 0">
-                  <td colspan="6" class="px-4 py-10 text-center">
+                  <td colspan="7" class="px-4 py-10 text-center">
                     <div
                       class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
                     >
@@ -611,9 +660,18 @@ function submit(): void {
 
                   <!-- QTY -->
                   <td class="px-3 py-3 align-top">
-                    <div class="min-w-22.5">
-                      <ButtonSpin v-model="item.quantity" :min="0" :step="1" size="sm" />
+                    <div class="min-w-18">
+                      <ButtonSpin v-model="item.quantity" :min="0" :step="0.001" size="sm" />
                     </div>
+                  </td>
+
+                  <!-- PURCHASE UNIT -->
+                  <td class="px-2 py-3 align-top">
+                    <select v-model.number="item.unit_id" class="w-full min-w-20 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" :disabled="loadingProductUnits[Number(item.product_id)] || !productUnits[Number(item.product_id)]?.length">
+                      <option :value="''" disabled>{{ loadingProductUnits[Number(item.product_id)] ? 'Memuat...' : 'Pilih' }}</option>
+                      <option v-for="unit in productUnits[Number(item.product_id)] || []" :key="unit.unit_id" :value="unit.unit_id">{{ unit.abbreviation || unit.unit_name }}</option>
+                    </select>
+                    <p v-if="productUnitErrors[Number(item.product_id)]" class="mt-1 text-[10px] text-rose-600">{{ productUnitErrors[Number(item.product_id)] }}</p>
                   </td>
 
                   <td class="min-w-0 px-2 py-3 align-top">

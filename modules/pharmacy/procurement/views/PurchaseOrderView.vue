@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, Search, Eye, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { Plus, Search, Eye, Pencil, Trash2, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import { http as api } from '@/core/api/client'
@@ -89,7 +89,10 @@ const statusFilterOptions: OptionItem[] = [
   { value: 'received', label: 'Received' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
-const getErrorMessage = (message: string | string[]): string => (Array.isArray(message) ? message.join(', ') : message)
+const getErrorMessage = (message?: string | string[] | null): string => {
+  if (Array.isArray(message)) return message.join(', ')
+  return message || 'Terjadi kesalahan saat memproses Purchase Order.'
+}
 async function loadMasterOptions() {
   try {
     const [supplierResponse, productResponse] = await Promise.all([
@@ -293,6 +296,28 @@ async function updateOrder(id: number, payload: CreatePurchaseOrderPayload) {
   }
 }
 
+async function approveOrder(order: PurchaseOrder) {
+  if (order.status !== 'draft') return
+
+  const confirmed = await confirm({
+    title: 'Setujui Purchase Order',
+    message: `Setujui Purchase Order ${order.order_number}? Setelah disetujui, PO tidak dapat diedit atau dihapus.`,
+    confirmText: 'Ya, Setujui',
+    variant: 'primary',
+  })
+
+  if (!confirmed) return
+
+  try {
+    const response = await purchaseOrderService.approve(order.id)
+    if (response.error) throw new Error(getErrorMessage(response.message))
+    toast.success('Purchase Order berhasil disetujui.')
+    await loadOrders(pagination.value.page)
+  } catch (error: any) {
+    toast.error(error?.response?.data?.message || error?.message || 'Gagal menyetujui Purchase Order.')
+  }
+}
+
 async function deleteOrder(order: PurchaseOrder) {
   if (order.status !== 'draft') {
     toast.warning('Hanya PO draft yang dapat dihapus.')
@@ -480,6 +505,15 @@ onMounted(async () => {
                       <Eye class="h-4 w-4" />
                     </button>
 
+                    <button
+                      v-if="order.status === 'draft'"
+                      type="button"
+                      class="inline-flex items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      title="Setujui PO"
+                      @click="approveOrder(order)"
+                    >
+                      <CheckCircle2 class="h-4 w-4" />
+                    </button>
                     <button
                       v-if="order.status === 'draft'"
                       type="button"

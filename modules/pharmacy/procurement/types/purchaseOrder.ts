@@ -4,6 +4,10 @@ export interface PurchaseOrderItem {
   id?: number
   purchase_order_id?: number
   product_id: number
+  unit_id: number
+  conversion_factor?: Numeric
+  unit_name?: string
+  unit_abbreviation?: string
   sku?: string
   product_name?: string
   barcode?: string
@@ -18,6 +22,7 @@ export interface PurchaseOrder {
   id: number
   order_number: string
   supplier_id: number
+  purchase_mode?: 'delivery' | 'pickup'
   supplier_name?: string
   supplier_phone?: string
   supplier_email?: string
@@ -63,6 +68,7 @@ export interface PurchaseOrderListParams {
 export interface CreatePurchaseOrderPayload {
   order_number: string
   supplier_id: number
+  purchase_mode: 'delivery' | 'pickup'
   order_date: string
   expected_date?: string | null
   discount_amount: number
@@ -70,6 +76,7 @@ export interface CreatePurchaseOrderPayload {
   notes?: string | null
   items: Array<{
     product_id: number
+    unit_id: number
     quantity: number
     unit_cost: number
     discount_amount: number

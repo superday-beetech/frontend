@@ -2,7 +2,7 @@ import { http as api } from "@/core/api/client";
 import type { ApiResponse } from "@/core/api/types";
 import type { GoodsReceipt, GoodsReceiptListParams, GoodsReceiptListResult, GoodsReceiptPayload } from "../types/goodsReceipt";
 
-const BASE_URL = "/pharmacy/procurement-api";
+const BASE_URL = "/procurement/goods-receipt-api";
 
 export interface GoodsReceiptBatchRow {
   batch_number: string;
@@ -25,7 +25,7 @@ export interface GoodsReceiptPostResult {
 
 const goodsReceiptService = {
   async getAll(params: GoodsReceiptListParams = {}) {
-    const response = await api.get<ApiResponse<GoodsReceiptListResult>>(`${BASE_URL}/goodsReceipts`, {
+    const response = await api.get<ApiResponse<GoodsReceiptListResult>>(`${BASE_URL}`, {
       params,
     });
 
@@ -33,7 +33,7 @@ const goodsReceiptService = {
   },
 
   async getById(id: number) {
-    const response = await api.get<ApiResponse<GoodsReceipt>>(`${BASE_URL}/goodsReceiptDetail/${id}`);
+    const response = await api.get<ApiResponse<GoodsReceipt>>(`${BASE_URL}/show/${id}`);
 
     return response.data.data;
   },
