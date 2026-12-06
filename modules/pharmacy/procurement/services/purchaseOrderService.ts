@@ -29,6 +29,11 @@ export const purchaseOrderService = {
     return response.data;
   },
 
+  async approve(id: number): Promise<ApiResponse<PurchaseOrder>> {
+    const response = await api.post<ApiResponse<PurchaseOrder>>(`${BASE_URL}/purchase-api/approve/${id}`);
+    return response.data;
+  },
+
   async delete(id: number): Promise<ApiResponse<null>> {
     const response = await api.delete<ApiResponse<null>>(`${BASE_URL}/deletePurchaseOrder/${id}`);
 
